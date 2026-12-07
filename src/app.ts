@@ -1,11 +1,12 @@
 import express, { Application } from 'express'
 import morgan from 'morgan'
 
-import defaultRoutes from './routes/default.routes'
-import projectsRoutes from './routes/projects.routes'
-import tasksRoutes from './routes/tasks.routes'
 import { authenticate, errorHandler, ApiError } from './utils/errors'
 import { config } from './config'
+
+import projectsRoutes from './routes/projects.routes'
+import defaultRoutes from './routes/default.routes'
+import tasksRoutes from './routes/tasks.routes'
 
 class App {
     private App: Application
@@ -30,8 +31,8 @@ class App {
 
     Routes() {
         this.App.use('/', defaultRoutes)
-        this.App.use('/api/v1/projects', projectsRoutes)
-        this.App.use('/api/v1/tasks', tasksRoutes)
+        this.App.use('/tasks', tasksRoutes)
+        this.App.use('/projects', projectsRoutes)
         this.App.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Resource not found')))
         this.App.use(errorHandler)
     }

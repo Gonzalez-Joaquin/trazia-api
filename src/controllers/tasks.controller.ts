@@ -1,6 +1,6 @@
 import { Request, Response } from 'express'
 import { RowDataPacket } from 'mysql2/promise'
-import { withConnection } from '../db/database'
+import getConnection from '../db/database'
 import { CreateTaskRequest, TaskDTO, UpdateTaskRequest } from '../models/api'
 import { ApiError } from '../utils/errors'
 import { checkRevision, mutate } from '../utils/mutation'
@@ -30,17 +30,15 @@ const getAll = async (req: Request, res: Response) => {
         )
         values.push(contains(query.q), contains(query.q), contains(query.q))
     }
-    const result = await withConnection(async connection => {
-        const [rows] = await connection.query<RowDataPacket[]>(
-            `${taskSelect} WHERE ${clauses.join(' AND ')}${cursor.sql}
+    const connection = await getConnection()
+    const [rows] = await connection.query<RowDataPacket[]>(
+        `${taskSelect} WHERE ${clauses.join(' AND ')}${cursor.sql}
              ORDER BY t.created_at DESC, t.id DESC LIMIT ?`,
-            [...values, ...cursor.values, query.limit + 1]
-        )
-        const tasks: TaskDTO[] = []
-        for (const row of rows) tasks.push(await taskDTO(connection, row))
-        return page(tasks, 'tasks', query)
-    })
-    return res.json(result)
+        [...values, ...cursor.values, query.limit + 1]
+    )
+    const tasks: TaskDTO[] = []
+    for (const row of rows) tasks.push(await taskDTO(connection, row))
+    return res.json(page(tasks, 'tasks', query))
 }
 
 const create = async (req: Request, res: Response) => {
@@ -63,7 +61,8 @@ const create = async (req: Request, res: Response) => {
 
 const getEntry = async (req: Request, res: Response) => {
     const id = validateId(req.params.task_id, 'task_id')
-    const task = await withConnection(connection => findTask(connection, id))
+    const connection = await getConnection()
+    const task = await findTask(connection, id)
     return res.json(task)
 }
 

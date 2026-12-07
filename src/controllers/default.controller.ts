@@ -1,14 +1,15 @@
 import { Request, Response } from 'express'
-import { withConnection } from '../db/database'
+import getConnection from '../db/database'
 
-const getAll = async (_req: Request, res: Response) => {
+const getBasic = async (_req: Request, res: Response) => {
     return res.json({ message: 'Welcome to Trazia' })
 }
 
 const getHealth = async (_req: Request, res: Response) => {
     let up = false
     try {
-        await withConnection(connection => connection.query('SELECT 1'))
+        const connection = await getConnection()
+        await connection.query('SELECT 1')
         up = true
     } catch {
         // Never expose connection details in public health responses.
@@ -24,4 +25,4 @@ const getHealth = async (_req: Request, res: Response) => {
         })
 }
 
-export default { getAll, getHealth }
+export default { getBasic, getHealth }

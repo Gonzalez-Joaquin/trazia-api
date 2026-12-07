@@ -12,12 +12,16 @@ Checks: typecheck, build, ESLint and ordered Prettier/ESLint normalization. Late
 - S6: "La prioridad es que el código nuevo siga siendo reconocible y consistente con el proyecto existente." "src/index.ts como punto de entrada." "La clase App de src/app.ts y su organización general." "src/routes/ con Express Router y llamadas encadenadas." "src/controllers/ con funciones de controlador y exportación de un objeto." "src/models/ para interfaces, tipos y DTO." "src/db/database.ts para el pool compartido de mysql2/promise." "src/utils/ para funciones reutilizables que sean necesarias." "Consultas SQL parametrizadas mediante mysql2." "El formato actual de Prettier y ESLint." Acceptance: structural readback; commands for dev/build/start/typecheck; source-only build; brief root AGENTS and runnable examples in docs.
 - S7: "Ejecutá typecheck, build y las pruebas pertinentes." "Diferenciá las pruebas con dobles de las realizadas contra MySQL." "La captura de eventos, la asignación de Jira, los reportes y el plugin se implementarán en etapas siguientes." Acceptance: record all command outcomes and unavailable proof; independent verifier for security (item 2), concurrency (item 4), build/configuration (item 5), and shared App behavior (item 3). No out-of-scope endpoints.
 
+- S8: "Usá import { createPool, Pool } from 'mysql2/promise'." "Creá un único pool compartido fuera de la función." "const getConnection = async (): Promise<Pool> => pool" "const connection = await getConnection()" "const [rows] = await connection.query(sql, params)" "Revisá todos los consumidores del módulo: los que importan el pool directamente y los que usan withConnection. Adaptalos de manera coherente." "Mantené la configuración existente mientras hacés esta refactorización." Acceptance: preserve "Sesiones MySQL en UTC; timezone: 'Z' por sí solo no reemplaza SET SESSION.", "Transacciones ejecutadas sobre la misma conexión.", "Liberación de conexiones individuales en finally.", "Idempotencia y validación." and "Tratamiento correcto de valores numéricos." Verify imports, compile/lint and focused protocol-level tests; distinguish synthetic server proof from real MySQL.
+
 ## Tasks
 
-- T1 [S3,S6] inline — implemented, partial proof; configuration, pool, health, auth and errors; typecheck/build/lint pass. `.env.example` denied by edit policy; docs/AGENTS cancelled by latest scope. Commit pending. Risk: items 2,3,5. No writer trigger: one dependent implementation, parent writes inline.
-- T2 [S1,S4,S5,S6] inline — implemented, partial proof; transactional idempotency and projects; typecheck/build/lint pass. No tests per latest scope. Commit pending. Risk: items 3,4.
-- T3 [S1,S2,S4,S5,S6] inline — implemented, partial proof; provisional tasks, actual derived fields, filters and pagination; typecheck/build/lint pass. No tests per latest scope. Commit pending. Risk: items 3,4.
-- T4 [S2,S7] inline — partial; independent static verification and bounded blocker recheck completed; typecheck/build/lint pass. MySQL acceptance unavailable without connection configuration. No functional tests authorized. Commit pending. Verification worker required by named high-risk items, not task size.
+- T5 [S8] inline — implemented and verified within available scope; typecheck, build, lint, two synthetic protocol tests and independent verifier pass. Real MySQL remains unavailable. Risk: item 4 (session initialization before queued SQL), item 3 (shared database module). No new commit authorized for this local, diff-resumable adjustment; no new feature document or repository tests.
+
+- T1 [S3,S6] inline — implemented, partial proof; configuration, pool, health, auth and errors; typecheck/build/lint pass. `.env.example` denied by edit policy; docs/AGENTS cancelled by latest scope. Commit `d4ebcf0`. Risk: items 2,3,5. No writer trigger: one dependent implementation, parent writes inline.
+- T2 [S1,S4,S5,S6] inline — implemented, partial proof; transactional idempotency and projects; typecheck/build/lint pass. No tests per latest scope. Commit `d4ebcf0`. Risk: items 3,4.
+- T3 [S1,S2,S4,S5,S6] inline — implemented, partial proof; provisional tasks, actual derived fields, filters and pagination; typecheck/build/lint pass. No tests per latest scope. Commit `d4ebcf0`. Risk: items 3,4.
+- T4 [S2,S7] inline — partial; independent static verification and bounded blocker recheck completed; typecheck/build/lint pass. MySQL acceptance unavailable without connection configuration. No functional tests authorized. Commit `d4ebcf0`; native review declined for this candidate by explicit human selection. Verification worker required by named high-risk items, not task size.
 
 ## Log
 
@@ -256,3 +260,50 @@ Checks: typecheck, build, ESLint and ordered Prettier/ESLint normalization. Late
 - L7: Observed `npm run typecheck`, `npm run build`, `npm run lint`: all exit 0. Ordered normalization `prettier --write src package.json` then `eslint src --fix`: exit 0 (existing deprecated `jsxBracketSameLine` warning only). Build files are directly under `build/`, with no `docs/` emitted. No tests run on resumed scope. Real persistence, constraints, races, rollback and HTTP acceptance are explicitly unverified without MySQL and functional-test authorization.
 - L8: Independent static verifier `ses_dae85540fffetkoHYIShwyngib` identified missing `TASK_MERGED` on task PATCH (OpenAPI lines 689-690). One correction batch adds 409 before revision/update, still after idempotent replay. Also identified concurrent human renames `getAll` -> `getBasic` in welcome controller/router; readback confirmed these are coherent and preserved unstaged. Human deletion of `tests/formatting.test.mjs` and removal of the prior untracked HTTP test are preserved without staging or recreating tests. Verifier did not execute functional probes or mutate files. Bounded static recheck pending.
 - L9: Bounded static recheck by the same verifier resolved B1/B2; no new sweep or tests. Parent reran typecheck/build/lint after the correction: all exit 0. Approximately 1,200 authored additions/deletions including ODD tracking form one dependent functional unit: splitting auth/transaction helpers away would leave the requested endpoints unusable, so retain the coherent single-pr strategy; no publishing. Commit staged implementation only; concurrent welcome renames and test deletion remain unstaged. Native review is enabled; risk escalation item 2 (Bearer auth), with item 4 transaction concurrency also covered by independent static verification. `.env.example` and MySQL proof remain concrete unresolved environment limitations, not claimed complete.
+- L10: Commit `d4ebcf0` contains implementation and existing ODD record only, not tests or docs/. Human changes remain unstaged. Native assessment of committed-only range from baseline, excluding preserved `.atl/`, reports high risk / review_due true. Exact provider START returned candidate consent v3 for target `sha256:bf71f4b326bce4d07b9810f4d5fc18021ff86bf7e23b805484486594791fca17`, proposed lineage `review-ffc001e24b0f3fe8`; no reviewer started and no choice assumed. Await the native single-select consent decision. Full ODD mirror updated under `odd/projects-provisional-tasks/tasks`.
+- L11: Human selected exactly `Omitir esta vez` in native single-select question; validated and mapped once to `declined`. Exact captured provider invocation executed once; confirmed `action: declined`, `consent: declined_this_candidate`, matching target. No review lineage/artifacts created, no approval claimed, mode unchanged. Continue ordinary local delivery. Implementation outcome: eight endpoints plus health, code compiles/lints, no resumed-scope tests or docs/. Unresolved: `.env.example` edit permission and real MySQL schema/HTTP/restart/rollback/race proof. No source changes after candidate freeze.
+- L12: New refactor request, verbatim (supersedes the earlier no-execution restriction only for relevant refactor checks):
+
+> Quiero ajustar la implementación para que conserve la forma de programar
+> de mi repositorio de ejemplo, incluyendo la interfaz de los módulos.
+>
+> En src/db/database.ts:
+>
+> - Usá import { createPool, Pool } from 'mysql2/promise'.
+> - Creá un único pool compartido fuera de la función.
+> - Exportá por defecto getConnection con esta firma:
+>   const getConnection = async (): Promise<Pool> => pool
+>
+> Quiero mantener en las consultas simples este estilo:
+>
+> const connection = await getConnection()
+> const [rows] = await connection.query(sql, params)
+>
+> Preferí código directo con async/await y funciones pequeñas.
+> Usá helpers cuando resuelvan una necesidad concreta de reutilización,
+> preparación de conexiones o transacciones.
+>
+> Revisá todos los consumidores del módulo: los que importan el pool
+> directamente y los que usan withConnection. Adaptalos de manera coherente.
+>
+> Conservá las garantías funcionales existentes:
+> - Sesiones MySQL en UTC; timezone: 'Z' por sí solo no reemplaza SET SESSION.
+> - Transacciones ejecutadas sobre la misma conexión.
+> - Liberación de conexiones individuales en finally.
+> - Idempotencia y validación.
+> - Tratamiento correcto de valores numéricos.
+>
+> Mantené la configuración existente mientras hacés esta refactorización.
+> Si proponés quitar una opción, explicá qué comportamiento cambia.
+>
+> Aplicá el ajuste sobre lo ya implementado y verificá los imports,
+> la compilación y las pruebas relevantes.
+>
+> La prioridad es que el código siga siendo reconocible para mí:
+> la estructura, los nombres y la forma de usar los módulos deben
+> seguir el estilo del proyecto de referencia.
+
+- L13: Exact getter and named createPool/Pool import implemented with unchanged options. Simple reads use the pool getter; only transactional mutation retains withConnection, which still awaits session preparation and releases the same individual connection in finally. Session initialization uses the raw pool connection event so the UTC statement is queued synchronously before business SQL; synchronous command error handler destroys an unprepared session. All imports checked with dedicated grep (shell rg unavailable). Existing human source edits and deleted formatting test remain preserved. No tests/docs added to the repository.
+- L14: Scoped scratch fixture `/tmp/opencode/trazia-pool-refactor.Ra6uH8/pool.test.cjs` uses the installed real mysql2 driver against a local synthetic MySQL-protocol server, not real MySQL. Observed RED: default export was object rather than function. Initial harness timeout came from synthetic server dispatching SET via stmt_prepare; fixture handler and packet sequence reset corrected, then GREEN without warnings. Checks cover singleton/options, UTC on first/reused/new sessions, BIGINT string vs INT number, one connection for transaction commands, release after callback/setup failure, and no business SQL after UTC setup failure. `npm run typecheck`, `npm run build`, `npm run lint`, focused fixture and `git diff --check`: pass. Real MySQL remains unavailable; independent verifier pending.
+- L15: Independent verifier `ses_dae6052ccffeCb4K25xZOwHeA7` used an isolated outside-workspace scratch copy; original focused test passes there and fails as expected on baseline `d4ebcf0`. Its independent delayed-SET probe passed for direct query, execute and withConnection failures/recovery; no business SQL reached the synthetic server before successful initialization. Scratch typecheck/build/lint passed; config, mutation and validation modules compare byte-identically with baseline. No blockers. Parent reran both protocol tests against the actual workspace: 2 passed, 0 failed; `git diff --check` passed. No repository tests or documentation added, no real MySQL connection, no source changes after normalization/verification. Scratch cleanup and native assessment are the remaining closeout actions.
+- L16: Native current-change assessment with unrelated `.atl/` explicitly excluded returned medium risk, 9 changed paths / 211 lines, `review_due: false`, reason `under_budget`; no review started or prompted, previous candidate decline remains historical. Parent removed both exact temporary scratch paths after observed results and confirmed neither remains. Existing formatting test deletion is preserved and that removed test was not run. No new commit/push. T5 is closed for code and synthetic checks, with real MySQL proof still unavailable. Risk: item 4 (UTC setup ordering), item 3 (shared module interface). Full existing ODD record mirrored after closeout.

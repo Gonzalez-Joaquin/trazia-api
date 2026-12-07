@@ -1,6 +1,6 @@
 import { Request, Response } from 'express'
-import { PoolConnection, RowDataPacket } from 'mysql2/promise'
-import { withConnection } from '../db/database'
+import { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise'
+import getConnection from '../db/database'
 import { CreateProjectRequest, ProjectDTO, UpdateProjectRequest } from '../models/api'
 import { ApiError } from '../utils/errors'
 import { checkRevision, mutate } from '../utils/mutation'
@@ -19,7 +19,7 @@ const projectDTO = (row: RowDataPacket): ProjectDTO => ({
     updated_at: row.updated_at.toISOString(),
 })
 
-const findProject = async (connection: PoolConnection, id: string, lock = false): Promise<ProjectDTO> => {
+const findProject = async (connection: Pool | PoolConnection, id: string, lock = false): Promise<ProjectDTO> => {
     const [rows] = await connection.execute<RowDataPacket[]>(
         `SELECT * FROM projects WHERE id = ?${lock ? ' FOR UPDATE' : ''}`,
         [id]
@@ -41,15 +41,13 @@ const getAll = async (req: Request, res: Response) => {
         clauses.push("(p.code LIKE ? ESCAPE '!' OR p.name LIKE ? ESCAPE '!')")
         values.push(contains(query.q), contains(query.q))
     }
-    const result = await withConnection(async connection => {
-        const [rows] = await connection.query<RowDataPacket[]>(
-            `SELECT p.* FROM projects p WHERE ${clauses.join(' AND ')}${cursor.sql}
+    const connection = await getConnection()
+    const [rows] = await connection.query<RowDataPacket[]>(
+        `SELECT p.* FROM projects p WHERE ${clauses.join(' AND ')}${cursor.sql}
              ORDER BY p.created_at DESC, p.id DESC LIMIT ?`,
-            [...values, ...cursor.values, query.limit + 1]
-        )
-        return page(rows.map(projectDTO), 'projects', query)
-    })
-    return res.json(result)
+        [...values, ...cursor.values, query.limit + 1]
+    )
+    return res.json(page(rows.map(projectDTO), 'projects', query))
 }
 
 const create = async (req: Request, res: Response) => {
@@ -67,7 +65,8 @@ const create = async (req: Request, res: Response) => {
 
 const getEntry = async (req: Request, res: Response) => {
     const id = validateId(req.params.project_id, 'project_id')
-    const project = await withConnection(connection => findProject(connection, id))
+    const connection = await getConnection()
+    const project = await findProject(connection, id)
     return res.json(project)
 }
 

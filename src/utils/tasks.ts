@@ -1,4 +1,4 @@
-import { PoolConnection, RowDataPacket } from 'mysql2/promise'
+import { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise'
 import { TaskDTO, TimeMetricsDTO } from '../models/api'
 import { ApiError } from './errors'
 
@@ -50,7 +50,7 @@ const metricsDTO = (rows: RowDataPacket[]): TimeMetricsDTO => {
     return metrics
 }
 
-export const taskDTO = async (connection: PoolConnection, row: RowDataPacket): Promise<TaskDTO> => {
+export const taskDTO = async (connection: Pool | PoolConnection, row: RowDataPacket): Promise<TaskDTO> => {
     const canonicalId = row.merged_into_task_id ?? row.id
     const [counts] = await connection.execute<RowDataPacket[]>(
         `${family}
@@ -99,7 +99,7 @@ export const taskDTO = async (connection: PoolConnection, row: RowDataPacket): P
     }
 }
 
-export const findTask = async (connection: PoolConnection, id: string): Promise<TaskDTO> => {
+export const findTask = async (connection: Pool | PoolConnection, id: string): Promise<TaskDTO> => {
     const [rows] = await connection.execute<RowDataPacket[]>(`${taskSelect} WHERE t.id = ?`, [id])
     if (!rows.length) throw new ApiError(404, 'NOT_FOUND', 'Task not found')
     return taskDTO(connection, rows[0])

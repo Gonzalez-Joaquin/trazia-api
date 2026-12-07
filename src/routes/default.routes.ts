@@ -5,7 +5,7 @@ import controller from '../controllers/default.controller'
 const defaultRoutes = Router()
 
 defaultRoutes.route('/')
-    .get(controller.getAll)
+    .get(controller.getBasic)
 
 defaultRoutes.route('/health')
     .get(controller.getHealth)

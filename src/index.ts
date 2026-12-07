@@ -1,8 +1,10 @@
 import App from './app'
-import pool from './db/database'
+
+import getConnection from './db/database'
 
 const Main = async () => {
     const Application = new App()
+    const pool = await getConnection()
 
     const server = await Application.Listen()
     const shutdown = () => {

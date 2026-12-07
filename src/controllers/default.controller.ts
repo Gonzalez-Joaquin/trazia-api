@@ -1,12 +1,27 @@
 import { Request, Response } from 'express'
+import { withConnection } from '../db/database'
 
 const getAll = async (_req: Request, res: Response) => {
-    try {
-        return res.json({ message: 'Welcome to Trazia' })
-    } catch (err: any) {
-        return res.sendStatus(400)
-            .json({ message: 'Ups, algo falló', err })
-    }
+    return res.json({ message: 'Welcome to Trazia' })
 }
 
-export default { getAll }
+const getHealth = async (_req: Request, res: Response) => {
+    let up = false
+    try {
+        await withConnection(connection => connection.query('SELECT 1'))
+        up = true
+    } catch {
+        // Never expose connection details in public health responses.
+    }
+    return res.status(up ? 200 : 503)
+        .json({
+            status: up ? 'ok' : 'degraded',
+            service: 'bitacora-ia',
+            version: '0.0.1',
+            database: up ? 'up' : 'down',
+            time: new Date()
+                .toISOString(),
+        })
+}
+
+export default { getAll, getHealth }

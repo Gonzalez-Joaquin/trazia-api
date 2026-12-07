@@ -7,4 +7,7 @@ const defaultRoutes = Router()
 defaultRoutes.route('/')
     .get(controller.getAll)
 
+defaultRoutes.route('/health')
+    .get(controller.getHealth)
+
 export default defaultRoutes

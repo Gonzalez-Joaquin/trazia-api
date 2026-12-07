@@ -1,0 +1,4344 @@
+openapi: 3.1.0
+info:
+  title: Bitácora IA API
+  version: 1.0.0
+  description: Contrato para implementar desde cero con TypeScript, Express y MySQL. Especificación; no incluye
+    servidor ejecutable. Todos los IDs internos UUID estables. Tiempo UTC con milisegundos. Lectura privada de un
+    propietario/workspace. Eventos normalizados por el adaptador de OpenCode, no hooks nativos. Decisiones operativas
+    en README.md.
+servers:
+- url: http://localhost:5000
+  description: Desarrollo local; usar HTTPS en el despliegue
+security:
+- bearerAuth: []
+tags:
+- name: Sistema
+- name: Proyectos
+- name: Tareas
+- name: Sesiones
+- name: Mensajes
+- name: Ejecuciones
+- name: Actividades
+- name: Asignaciones
+- name: Captura
+- name: Reportes
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags:
+      - Sistema
+      summary: Estado del servicio y de MySQL
+      description: ''
+      parameters: []
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthDTO'
+        '503':
+          description: Base de datos no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthDTO'
+      security: []
+  /api/v1/projects:
+    get:
+      operationId: listProjects
+      tags:
+      - Proyectos
+      summary: Listar proyectos
+      description: ''
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 4096
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: active
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPageDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+    post:
+      operationId: createProject
+      tags:
+      - Proyectos
+      summary: Crear proyecto y prefijo
+      description: ''
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRequest'
+  /api/v1/projects/{project_id}:
+    get:
+      operationId: getProject
+      tags:
+      - Proyectos
+      summary: Consultar proyecto
+      description: ''
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+    patch:
+      operationId: updateProject
+      tags:
+      - Proyectos
+      summary: Actualizar configuración del proyecto
+      description: ''
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectRequest'
+  /api/v1/tasks:
+    get:
+      operationId: listTasks
+      tags:
+      - Tareas
+      summary: Listar cabeceras de tareas
+      description: Excluye aliases por defecto. Filtros Jira y consultas por tarea resuelven la cabecera canónica.
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 4096
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: project_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: jira_key
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Z0-9]{1,15}-[1-9][0-9]*$
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - open
+          - in_progress
+          - blocked
+          - resolved
+          - archived
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+      - name: include_merged
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPageDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+    post:
+      operationId: createTask
+      tags:
+      - Tareas
+      summary: Crear tarea provisional
+      description: ''
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+  /api/v1/tasks/{task_id}:
+    get:
+      operationId: getTask
+      tags:
+      - Tareas
+      summary: Consultar tarea y métricas
+      description: Si el ID es un alias, conserva id y devuelve canonical_task_id. Sus métricas se calculan sobre
+        la cabecera canónica completa.
+      parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+    patch:
+      operationId: updateTask
+      tags:
+      - Tareas
+      summary: Actualizar descripción o estado local
+      description: status es local a la bitácora, independiente del workflow de Jira. Al resolver fija resolved_at
+        del servidor; al reabrir lo limpia. Alias devuelve TASK_MERGED.
+      parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+  /api/v1/tasks/{task_id}/jira-assignment:
+    post:
+      operationId: assignJira
+      tags:
+      - Tareas
+      summary: Vincular provisional con ticket
+      description: Si ya existe el ticket en ese proyecto, conserva el provisional como alias y agrupa sus referencias.
+        Una sola transacción con auditoría y recibo idempotente. Una tarea ya ligada a otro ticket no se fusiona
+        implícitamente.
+      parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignJiraResponse'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignJiraRequest'
+  /api/v1/sessions:
+    get:
+      operationId: listSessions
+      tags:
+      - Sesiones
+      summary: Listar chats asociados
+      description: task_id incluye sesiones con default o mensajes/ejecuciones/actividades asociados, resolviendo
+        alias. Cuando se filtra tarea, metrics se limita a esa tarea y metrics_scope_task_id devuelve su ID canónico;
+        sin filtro o GET individual, métricas de toda la sesión y scope null. Orden opened_at DESC,id DESC.
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 4096
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: project_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: task_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: source_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionPageDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+  /api/v1/sessions/{session_id}:
+    get:
+      operationId: getSession
+      tags:
+      - Sesiones
+      summary: Consultar sesión y contexto
+      description: ''
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+  /api/v1/sessions/{session_id}/messages:
+    get:
+      operationId: listSessionMessages
+      tags:
+      - Mensajes
+      summary: Listar mensajes de una sesión
+      description: role por defecto user; rango occurred_at [from,to), ambos límites juntos. Orden occurred_at ASC,id
+        ASC.
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 4096
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: role
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - user
+          - assistant
+          - all
+      - name: task_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+          description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+          description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagePageDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+  /api/v1/messages/{message_id}:
+    get:
+      operationId: getMessage
+      tags:
+      - Mensajes
+      summary: Consultar mensaje y ejecuciones relacionadas
+      description: ''
+      parameters:
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+  /api/v1/executions:
+    get:
+      operationId: listExecutions
+      tags:
+      - Ejecuciones
+      summary: Listar ejecuciones registradas
+      description: 'Rango por solapamiento: started_at<to y (finished_at null o finished_at>from). Ambos límites
+        juntos; máximo 93 días si se especifican. Orden started_at DESC,id DESC.'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 4096
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: project_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: task_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: session_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: message_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - running
+          - waiting
+          - completed
+          - failed
+          - cancelled
+          - interrupted
+          - unconfirmed
+      - name: include_children
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+          description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+          description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionPageDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+  /api/v1/executions/{execution_id}:
+    get:
+      operationId: getExecution
+      tags:
+      - Ejecuciones
+      summary: Consultar ejecución, intervalos y mensajes
+      description: ''
+      parameters:
+      - name: execution_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionDetailDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+  /api/v1/activities:
+    get:
+      operationId: listActivities
+      tags:
+      - Actividades
+      summary: Listar acciones de tareas, sesiones o ejecuciones
+      description: Incluye actividades con execution_id=null, por ejemplo crear una rama antes del primer prompt.
+        Rango occurred_at [from,to), límites juntos. Orden occurred_at ASC,id ASC.
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 4096
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: project_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: task_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: session_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: execution_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - analysis
+          - branch_created
+          - branch_changed
+          - code_changed
+          - test_run
+          - commit_created
+          - problem_detected
+          - problem_resolved
+          - note
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+          description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+          description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPageDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+  /api/v1/executions/{execution_id}/summary:
+    put:
+      operationId: putExecutionSummary
+      tags:
+      - Ejecuciones
+      summary: Guardar interpretación del trabajo
+      description: Comparar expected_summary_revision tras verificar el replay de Idempotency-Key. La revisión inicial
+        es 0 y cada escritura incrementa 1. Un resumen no altera el estado temporal de la ejecución.
+      parameters:
+      - name: execution_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionSummaryDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutSummaryRequest'
+  /api/v1/assignments:
+    post:
+      operationId: assignRecords
+      tags:
+      - Asignaciones
+      summary: Cambiar tarea de registros seleccionados o default futuro
+      description: Comparar todas las revisiones, validar mismo proyecto y aplicar todo o nada. Resolver target
+        alias hacia canonical. La respuesta avisa ejecuciones relacionadas que no fueron movidas.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignRecordsResponse'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRecordsRequest'
+  /api/v1/events:
+    post:
+      operationId: ingestEvents
+      tags:
+      - Captura
+      summary: Recibir eventos automáticos del plugin
+      description: Respuesta por ítem, independiente y durable antes del ack. Los eventos sin dependencias quedan
+        pending para un worker de MySQL. Mismo event_id con otro sobre devuelve EVENT_ID_CONFLICT sin sobrescribir
+        el original. El schema documenta eventos válidos; al implementarlo validar la envoltura primero y cada ítem
+        por separado para producir rechazos individuales.
+      parameters: []
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventBatchResponse'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventBatchRequest'
+  /api/v1/events/{event_id}:
+    get:
+      operationId: getEventReceipt
+      tags:
+      - Captura
+      summary: Consultar recepción y proyección de un evento
+      description: ''
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventReceiptDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+  /api/v1/reports/time:
+    get:
+      operationId: getTimeReport
+      tags:
+      - Reportes
+      summary: Totales de tiempo con y sin superposición
+      description: Intervalo [from,to), from<to y máximo 93 días. timezone IANA afecta group_by=day; backend divide
+        intervalos en límites locales. Solo raíces terminales completas. Máximo 1000 grupos; 422 REPORT_TOO_LARGE
+        si se excede.
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+          description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+          description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+      - name: project_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: task_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: session_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+      - name: group_by
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - task
+          - project
+          - session
+          - day
+          default: task
+      - name: timezone
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+          default: America/Argentina/Buenos_Aires
+      responses:
+        '200':
+          description: Resultado correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeReportDTO'
+        '400':
+          description: Petición inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '401':
+          description: Credenciales ausentes o inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Acceso no autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '409':
+          description: Conflicto de identidad, revisión o idempotencia
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '413':
+          description: Cuerpo mayor a 2 MiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '422':
+          description: Regla de negocio inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Límite de solicitudes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '500':
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '503':
+          description: Servicio o base no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token privado configurado para plugin/backend. No incrustar secreto compartido en JavaScript
+        público.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        $ref: '#/components/schemas/UUID'
+      description: UUID único por operación lógica; conservar para reintentos. Verificar antes de expected_revision.
+        Mismo key+petición normalizada devuelve resultado 2xx original; cuerpo/ruta/método distintos => 409 IDEMPOTENCY_KEY_REUSED.
+  schemas:
+    UUID: &id001
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      description: UUID estable generado por el cliente; minúsculas.
+    UtcDateTime: &id002
+      type: string
+      format: date-time
+      pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+      description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+    ErrorDTO:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              maxLength: 80
+            message:
+              type: string
+              maxLength: 2000
+            request_id: *id001
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                    maxLength: 255
+                  message:
+                    type: string
+                    maxLength: 2000
+                required:
+                - field
+                - message
+                additionalProperties: false
+              minItems: 0
+              maxItems: 100
+          required:
+          - code
+          - message
+          - request_id
+          additionalProperties: false
+      required:
+      - error
+      additionalProperties: false
+    HealthDTO:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - degraded
+        service:
+          const: bitacora-ia
+        version:
+          type: string
+          maxLength: 30
+        database:
+          type: string
+          enum:
+          - up
+          - down
+        time: *id002
+      required:
+      - status
+      - service
+      - version
+      - database
+      - time
+      additionalProperties: false
+    PageInfoDTO:
+      type: object
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        next_cursor:
+          anyOf:
+          - type: string
+            maxLength: 4096
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - limit
+      - next_cursor
+      - has_more
+      additionalProperties: false
+    TimeMetricsDTO:
+      type: object
+      properties:
+        execution_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        included_execution_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        unfinished_execution_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        incomplete_execution_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        accumulated_active_ms:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        accumulated_waiting_ms:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        elapsed_execution_ms:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        union_active_ms:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+      - execution_count
+      - included_execution_count
+      - unfinished_execution_count
+      - incomplete_execution_count
+      - accumulated_active_ms
+      - accumulated_waiting_ms
+      - elapsed_execution_ms
+      - union_active_ms
+      additionalProperties: false
+      description: Solo ejecuciones raíz terminales con timing_status=complete aportan duración consolidada. execution_count
+        cuenta raíces seleccionadas; las otras tres cuentas forman una partición. Los hijos se consultan, no se
+        suman otra vez.
+    EvidenceDTO:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - file
+          - commit
+          - test
+          - url
+          - log
+          - message
+        reference:
+          type: string
+          maxLength: 2048
+        description:
+          anyOf:
+          - type: string
+            maxLength: 4000
+          - type: 'null'
+      required:
+      - kind
+      - reference
+      additionalProperties: false
+    ObligationDTO:
+      type: object
+      properties:
+        key:
+          type: string
+          maxLength: 100
+          minLength: 1
+        description:
+          type: string
+          maxLength: 4000
+          minLength: 1
+        status:
+          type: string
+          enum:
+          - done
+          - partial
+          - pending
+          - blocked
+          - not_applicable
+        details:
+          anyOf:
+          - type: string
+            maxLength: 4000
+          - type: 'null'
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceDTO'
+          minItems: 0
+          maxItems: 100
+      required:
+      - key
+      - description
+      - status
+      - evidence
+      additionalProperties: false
+    ProblemDTO:
+      type: object
+      properties:
+        key:
+          type: string
+          maxLength: 100
+          minLength: 1
+        description:
+          type: string
+          maxLength: 4000
+          minLength: 1
+        status:
+          type: string
+          enum:
+          - open
+          - resolved
+          - blocked
+        first_observed_at: &id003
+          anyOf:
+          - type: string
+            format: date-time
+            pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+            description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+          - type: 'null'
+        resolved_at: *id003
+        related_execution_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+            description: UUID estable generado por el cliente; minúsculas.
+          minItems: 0
+          maxItems: 100
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceDTO'
+          minItems: 0
+          maxItems: 100
+      required:
+      - key
+      - description
+      - status
+      - first_observed_at
+      - resolved_at
+      - related_execution_ids
+      - evidence
+      additionalProperties: false
+      description: Las fechas solo se informan si fueron observadas. No se inventa una duración por problema; puede
+        reconstruirse desde ejecuciones relacionadas. resolved_at >= first_observed_at si ambas existen.
+    ExecutionSummaryContent:
+      type: object
+      properties:
+        objective:
+          type: string
+          maxLength: 4000
+          minLength: 1
+        work_done:
+          type: array
+          items:
+            type: string
+            maxLength: 4000
+            minLength: 1
+          minItems: 0
+          maxItems: 100
+        result:
+          type: string
+          maxLength: 10000
+        outcome:
+          type: string
+          enum:
+          - investigated
+          - proposed
+          - changed
+          - verified
+          - blocked
+          - incomplete
+        obligations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ObligationDTO'
+          minItems: 0
+          maxItems: 100
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProblemDTO'
+          minItems: 0
+          maxItems: 100
+        pending_items:
+          type: array
+          items:
+            type: string
+            maxLength: 4000
+            minLength: 1
+          minItems: 0
+          maxItems: 100
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceDTO'
+          minItems: 0
+          maxItems: 100
+      required:
+      - objective
+      - work_done
+      - result
+      - outcome
+      - obligations
+      - problems
+      - pending_items
+      - evidence
+      additionalProperties: false
+      description: Descripción derivada de mensajes y resultados observables. Terminar una ejecución no determina
+        outcome=verified ni resuelve la tarea.
+    ProjectDTO:
+      type: object
+      properties:
+        id: *id001
+        code:
+          type: string
+          maxLength: 16
+          pattern: ^[A-Z][A-Z0-9]{1,15}$
+        name:
+          type: string
+          maxLength: 150
+        repository_url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+        default_branch:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+        active:
+          type: boolean
+        revision: &id004
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+        created_at: *id002
+        updated_at: *id002
+      required:
+      - id
+      - code
+      - name
+      - repository_url
+      - default_branch
+      - active
+      - revision
+      - created_at
+      - updated_at
+      additionalProperties: false
+    CreateProjectRequest:
+      type: object
+      properties:
+        id: *id001
+        code:
+          type: string
+          maxLength: 16
+          pattern: ^[A-Z][A-Z0-9]{1,15}$
+        name:
+          type: string
+          maxLength: 150
+          minLength: 1
+        repository_url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+        default_branch:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+      required:
+      - id
+      - code
+      - name
+      additionalProperties: false
+    UpdateProjectRequest:
+      type: object
+      properties:
+        expected_revision: *id004
+        name:
+          type: string
+          maxLength: 150
+          minLength: 1
+        repository_url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+        default_branch:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+        active:
+          type: boolean
+      required:
+      - expected_revision
+      additionalProperties: false
+      minProperties: 2
+    TaskDTO:
+      type: object
+      properties:
+        id: *id001
+        project_id: *id001
+        jira_key:
+          anyOf:
+          - type: string
+            maxLength: 64
+            pattern: ^[A-Z][A-Z0-9]{1,15}-[1-9][0-9]*$
+          - type: 'null'
+        canonical_task_id: *id001
+        merged_into_task_id: &id007
+          anyOf:
+          - type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+            description: UUID estable generado por el cliente; minúsculas.
+          - type: 'null'
+        display_ref:
+          type: string
+          maxLength: 100
+        title:
+          type: string
+          maxLength: 255
+        description:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+        status: &id006
+          type: string
+          enum:
+          - open
+          - in_progress
+          - blocked
+          - resolved
+          - archived
+        assignment_source: &id005
+          type: string
+          enum:
+          - provisional
+          - user
+          - branch
+          - context
+          - inferred
+        resolved_at: *id003
+        revision: *id004
+        created_at: *id002
+        updated_at: *id002
+        session_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        user_message_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        last_activity_at: *id003
+        metrics:
+          $ref: '#/components/schemas/TimeMetricsDTO'
+      required:
+      - id
+      - project_id
+      - jira_key
+      - canonical_task_id
+      - merged_into_task_id
+      - display_ref
+      - title
+      - description
+      - status
+      - assignment_source
+      - resolved_at
+      - revision
+      - created_at
+      - updated_at
+      - session_count
+      - user_message_count
+      - last_activity_at
+      - metrics
+      additionalProperties: false
+      description: id mantiene la identidad original. canonical_task_id es el destino tras agrupar un provisional
+        con un ticket existente. display_ref no es clave de base de datos.
+    CreateTaskRequest:
+      type: object
+      properties:
+        id: *id001
+        project_id: *id001
+        title:
+          type: string
+          maxLength: 255
+          minLength: 1
+        description:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+        assignment_source: *id005
+      required:
+      - id
+      - project_id
+      - title
+      additionalProperties: false
+      description: Crea una tarea con jira_key=null. Vincular un ticket usa jira-assignment, conservando el ID.
+        assignment_source omitido = provisional.
+    UpdateTaskRequest:
+      type: object
+      properties:
+        expected_revision: *id004
+        title:
+          type: string
+          maxLength: 255
+          minLength: 1
+        description:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+        status: *id006
+      required:
+      - expected_revision
+      additionalProperties: false
+      minProperties: 2
+    AssignJiraRequest:
+      type: object
+      properties:
+        expected_revision: *id004
+        jira_key: &id008
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Z0-9]{1,15}-[1-9][0-9]*$
+        source: &id013
+          type: string
+          enum:
+          - user
+          - branch
+          - context
+          - inferred
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+        evidence_message_id: *id007
+      required:
+      - expected_revision
+      - jira_key
+      - source
+      additionalProperties: false
+      description: El prefijo debe coincidir con project.code. No crea ni modifica un issue en Jira. Solo provisional->ticket
+        o misma clave; otra clave en tarea ya vinculada devuelve TASK_ALREADY_LINKED.
+    AssignJiraResponse:
+      type: object
+      properties:
+        assignment_id: *id001
+        source_task_id: *id001
+        canonical_task_id: *id001
+        jira_key: *id008
+        merged:
+          type: boolean
+        task:
+          $ref: '#/components/schemas/TaskDTO'
+      required:
+      - assignment_id
+      - source_task_id
+      - canonical_task_id
+      - jira_key
+      - merged
+      - task
+      additionalProperties: false
+    SessionDTO:
+      type: object
+      properties:
+        id: *id001
+        project_id: *id001
+        source_id: *id001
+        external_session_id:
+          type: string
+          maxLength: 191
+        agent_name:
+          type: string
+          maxLength: 64
+        agent_version:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+        title:
+          type: string
+          maxLength: 255
+        repository_url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+        worktree_path:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+        branch_name:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+        default_task_id: *id007
+        canonical_task_id: *id007
+        context_version: *id004
+        metrics_scope_task_id: *id007
+        revision: *id004
+        opened_at: *id002
+        last_activity_at: *id002
+        created_at: *id002
+        updated_at: *id002
+        metrics:
+          $ref: '#/components/schemas/TimeMetricsDTO'
+      required:
+      - id
+      - project_id
+      - source_id
+      - external_session_id
+      - agent_name
+      - agent_version
+      - title
+      - repository_url
+      - worktree_path
+      - branch_name
+      - default_task_id
+      - canonical_task_id
+      - context_version
+      - metrics_scope_task_id
+      - revision
+      - opened_at
+      - last_activity_at
+      - created_at
+      - updated_at
+      - metrics
+      additionalProperties: false
+    MessageDTO:
+      type: object
+      properties:
+        id: *id001
+        project_id: *id001
+        session_id: *id001
+        external_message_id:
+          type: string
+          maxLength: 191
+        task_id: *id007
+        canonical_task_id: *id007
+        role:
+          type: string
+          enum:
+          - user
+          - assistant
+        content:
+          type: string
+          maxLength: 1000000
+        occurred_at: *id002
+        revision: *id004
+        created_at: *id002
+        execution_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+            description: UUID estable generado por el cliente; minúsculas.
+          minItems: 0
+          maxItems: 1000
+      required:
+      - id
+      - project_id
+      - session_id
+      - external_message_id
+      - task_id
+      - canonical_task_id
+      - role
+      - content
+      - occurred_at
+      - revision
+      - created_at
+      - execution_ids
+      additionalProperties: false
+    ExecutionDTO:
+      type: object
+      properties:
+        id: *id001
+        project_id: *id001
+        session_id: *id001
+        external_execution_id:
+          anyOf:
+          - type: string
+            maxLength: 191
+          - type: 'null'
+        parent_execution_id: *id007
+        task_id: *id007
+        canonical_task_id: *id007
+        status: &id016
+          type: string
+          enum:
+          - running
+          - waiting
+          - completed
+          - failed
+          - cancelled
+          - interrupted
+          - unconfirmed
+        started_at: *id002
+        finished_at: *id003
+        last_lifecycle_sequence: *id004
+        timing_status:
+          type: string
+          enum:
+          - running
+          - complete
+          - partial
+        elapsed_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+            maximum: 9007199254740991
+          - type: 'null'
+        active_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+            maximum: 9007199254740991
+          - type: 'null'
+        waiting_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+            maximum: 9007199254740991
+          - type: 'null'
+        error_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+        error_message:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+        summary:
+          anyOf:
+          - $ref: '#/components/schemas/ExecutionSummaryContent'
+          - type: 'null'
+        summary_revision:
+          type: integer
+          minimum: 0
+          maximum: 4294967295
+        revision: *id004
+        created_at: *id002
+        updated_at: *id002
+      required:
+      - id
+      - project_id
+      - session_id
+      - external_execution_id
+      - parent_execution_id
+      - task_id
+      - canonical_task_id
+      - status
+      - started_at
+      - finished_at
+      - last_lifecycle_sequence
+      - timing_status
+      - elapsed_ms
+      - active_ms
+      - waiting_ms
+      - error_code
+      - error_message
+      - summary
+      - summary_revision
+      - revision
+      - created_at
+      - updated_at
+      additionalProperties: false
+      description: Duraciones consolidadas null hasta cierre confirmado y timing_status=complete. Se calculan desde
+        intervalos; nunca se aceptan del cliente. task_id es la tarea principal para imputar tiempo; las relaciones
+        con mensajes no multiplican la duración.
+    ExecutionIntervalDTO:
+      type: object
+      properties:
+        id: *id001
+        execution_id: *id001
+        kind:
+          type: string
+          enum:
+          - active
+          - waiting
+        wait_reason:
+          anyOf:
+          - type: string
+            enum:
+            - user
+            - permission
+          - type: 'null'
+        started_at: *id002
+        ended_at: *id003
+      required:
+      - id
+      - execution_id
+      - kind
+      - wait_reason
+      - started_at
+      - ended_at
+      additionalProperties: false
+    ExecutionMessageLinkDTO:
+      type: object
+      properties:
+        message_id: *id001
+        relation:
+          type: string
+          enum:
+          - request
+          - steering
+          - response
+      required:
+      - message_id
+      - relation
+      additionalProperties: false
+    ExecutionDetailDTO:
+      type: object
+      properties:
+        id: &id009
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          description: UUID estable generado por el cliente; minúsculas.
+        project_id: *id009
+        session_id: *id009
+        external_execution_id:
+          anyOf:
+          - type: string
+            maxLength: 191
+          - type: 'null'
+        parent_execution_id: &id010
+          anyOf:
+          - type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+            description: UUID estable generado por el cliente; minúsculas.
+          - type: 'null'
+        task_id: *id010
+        canonical_task_id: *id010
+        status:
+          type: string
+          enum:
+          - running
+          - waiting
+          - completed
+          - failed
+          - cancelled
+          - interrupted
+          - unconfirmed
+        started_at: &id012
+          type: string
+          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+          description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+            pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+            description: Instante UTC ISO 8601 con milisegundos, por ejemplo 2026-12-07T11:00:00.000Z.
+          - type: 'null'
+        last_lifecycle_sequence: &id011
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+        timing_status:
+          type: string
+          enum:
+          - running
+          - complete
+          - partial
+        elapsed_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+            maximum: 9007199254740991
+          - type: 'null'
+        active_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+            maximum: 9007199254740991
+          - type: 'null'
+        waiting_ms:
+          anyOf:
+          - type: integer
+            minimum: 0
+            maximum: 9007199254740991
+          - type: 'null'
+        error_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+        error_message:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+        summary:
+          anyOf:
+          - $ref: '#/components/schemas/ExecutionSummaryContent'
+          - type: 'null'
+        summary_revision:
+          type: integer
+          minimum: 0
+          maximum: 4294967295
+        revision: *id011
+        created_at: *id012
+        updated_at: *id012
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionMessageLinkDTO'
+          minItems: 0
+          maxItems: 1000
+        intervals:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionIntervalDTO'
+          minItems: 0
+          maxItems: 10000
+      required:
+      - id
+      - project_id
+      - session_id
+      - external_execution_id
+      - parent_execution_id
+      - task_id
+      - canonical_task_id
+      - status
+      - started_at
+      - finished_at
+      - last_lifecycle_sequence
+      - timing_status
+      - elapsed_ms
+      - active_ms
+      - waiting_ms
+      - error_code
+      - error_message
+      - summary
+      - summary_revision
+      - revision
+      - created_at
+      - updated_at
+      - messages
+      - intervals
+      additionalProperties: false
+    ActivityDTO:
+      type: object
+      properties:
+        id: *id001
+        project_id: *id001
+        session_id: *id001
+        execution_id: *id007
+        task_id: *id007
+        canonical_task_id: *id007
+        kind: &id017
+          type: string
+          enum:
+          - analysis
+          - branch_created
+          - branch_changed
+          - code_changed
+          - test_run
+          - commit_created
+          - problem_detected
+          - problem_resolved
+          - note
+        title:
+          type: string
+          maxLength: 255
+        description:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+        occurred_at: *id002
+        started_at: *id003
+        finished_at: *id003
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceDTO'
+          minItems: 0
+          maxItems: 100
+        created_at: *id002
+      required:
+      - id
+      - project_id
+      - session_id
+      - execution_id
+      - task_id
+      - canonical_task_id
+      - kind
+      - title
+      - description
+      - occurred_at
+      - started_at
+      - finished_at
+      - evidence
+      - created_at
+      additionalProperties: false
+    ExecutionSummaryDTO:
+      type: object
+      properties:
+        execution_id: *id001
+        summary_revision: *id004
+        summary:
+          $ref: '#/components/schemas/ExecutionSummaryContent'
+      required:
+      - execution_id
+      - summary_revision
+      - summary
+      additionalProperties: false
+    PutSummaryRequest:
+      type: object
+      properties:
+        expected_summary_revision:
+          type: integer
+          minimum: 0
+          maximum: 4294967295
+        summary:
+          $ref: '#/components/schemas/ExecutionSummaryContent'
+      required:
+      - expected_summary_revision
+      - summary
+      additionalProperties: false
+    RevisionTarget:
+      type: object
+      properties:
+        id: *id001
+        expected_revision: *id004
+      required:
+      - id
+      - expected_revision
+      additionalProperties: false
+    AssignRecordsRequest:
+      type: object
+      properties:
+        project_id: *id001
+        target_task_id: *id001
+        source: *id013
+        reason:
+          type: string
+          maxLength: 2000
+          minLength: 1
+        evidence_message_id: *id007
+        session:
+          anyOf:
+          - $ref: '#/components/schemas/RevisionTarget'
+          - type: 'null'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/RevisionTarget'
+          minItems: 0
+          maxItems: 100
+        executions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RevisionTarget'
+          minItems: 0
+          maxItems: 100
+      required:
+      - project_id
+      - target_task_id
+      - source
+      - reason
+      - messages
+      - executions
+      additionalProperties: false
+      anyOf:
+      - required:
+        - session
+        properties:
+          session:
+            $ref: '#/components/schemas/RevisionTarget'
+      - properties:
+          messages:
+            minItems: 1
+      - properties:
+          executions:
+            minItems: 1
+      description: Debe seleccionar al menos una sesión o mensaje o ejecución; máximo 100 objetivos en total. Todo
+        del mismo proyecto. session cambia solo default futuro; mover mensajes NO mueve las ejecuciones no seleccionadas.
+        Todos los cambios y su auditoría son una única transacción.
+    AssignRecordsResponse:
+      type: object
+      properties:
+        assignment_id: *id001
+        canonical_target_task_id: *id001
+        session_id: *id007
+        message_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+            description: UUID estable generado por el cliente; minúsculas.
+          minItems: 0
+          maxItems: 100
+        execution_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+            description: UUID estable generado por el cliente; minúsculas.
+          minItems: 0
+          maxItems: 100
+        unmoved_execution_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+            description: UUID estable generado por el cliente; minúsculas.
+          minItems: 0
+          maxItems: 1000
+      required:
+      - assignment_id
+      - canonical_target_task_id
+      - session_id
+      - message_ids
+      - execution_ids
+      - unmoved_execution_ids
+      additionalProperties: false
+    ProjectListQuery:
+      type: object
+      properties:
+        cursor: &id014
+          type: string
+          maxLength: 4096
+        limit: &id015
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        active:
+          type: boolean
+        q:
+          type: string
+          maxLength: 200
+      required: []
+      additionalProperties: false
+    TaskListQuery:
+      type: object
+      properties:
+        cursor: *id014
+        limit: *id015
+        project_id: *id001
+        jira_key: *id008
+        status: *id006
+        q:
+          type: string
+          maxLength: 200
+        include_merged:
+          type: boolean
+          default: false
+      required: []
+      additionalProperties: false
+    SessionListQuery:
+      type: object
+      properties:
+        cursor: *id014
+        limit: *id015
+        project_id: *id001
+        task_id: *id001
+        source_id: *id001
+        q:
+          type: string
+          maxLength: 200
+      required: []
+      additionalProperties: false
+      description: task_id incluye sesiones con default o mensajes/ejecuciones/actividades asociados, resolviendo
+        alias. Cuando se filtra tarea, metrics se limita a esa tarea y metrics_scope_task_id devuelve su ID canónico;
+        sin filtro o GET individual, métricas de toda la sesión y scope null. Orden opened_at DESC,id DESC.
+    MessageListQuery:
+      type: object
+      properties:
+        cursor: *id014
+        limit: *id015
+        role:
+          type: string
+          enum:
+          - user
+          - assistant
+          - all
+        task_id: *id001
+        from: *id002
+        to: *id002
+      required: []
+      additionalProperties: false
+      description: role por defecto user; rango occurred_at [from,to), ambos límites juntos. Orden occurred_at ASC,id
+        ASC.
+    ExecutionListQuery:
+      type: object
+      properties:
+        cursor: *id014
+        limit: *id015
+        project_id: *id001
+        task_id: *id001
+        session_id: *id001
+        message_id: *id001
+        status: *id016
+        include_children:
+          type: boolean
+          default: false
+        from: *id002
+        to: *id002
+      required: []
+      additionalProperties: false
+      description: 'Rango por solapamiento: started_at<to y (finished_at null o finished_at>from). Ambos límites
+        juntos; máximo 93 días si se especifican. Orden started_at DESC,id DESC.'
+    ActivityListQuery:
+      type: object
+      properties:
+        cursor: *id014
+        limit: *id015
+        project_id: *id001
+        task_id: *id001
+        session_id: *id001
+        execution_id: *id001
+        kind: *id017
+        from: *id002
+        to: *id002
+      required: []
+      additionalProperties: false
+      description: Incluye actividades con execution_id=null, por ejemplo crear una rama antes del primer prompt.
+        Rango occurred_at [from,to), límites juntos. Orden occurred_at ASC,id ASC.
+    TimeReportQuery:
+      type: object
+      properties:
+        from: *id002
+        to: *id002
+        project_id: *id001
+        task_id: *id001
+        session_id: *id001
+        group_by:
+          type: string
+          enum:
+          - task
+          - project
+          - session
+          - day
+          default: task
+        timezone:
+          type: string
+          maxLength: 100
+          default: America/Argentina/Buenos_Aires
+      required:
+      - from
+      - to
+      additionalProperties: false
+      description: Intervalo [from,to), from<to y máximo 93 días. timezone IANA afecta group_by=day; backend divide
+        intervalos en límites locales. Solo raíces terminales completas. Máximo 1000 grupos; 422 REPORT_TOO_LARGE
+        si se excede.
+    ProjectPageDTO:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectDTO'
+          minItems: 0
+          maxItems: 100
+        page:
+          $ref: '#/components/schemas/PageInfoDTO'
+      required:
+      - data
+      - page
+      additionalProperties: false
+    TaskPageDTO:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskDTO'
+          minItems: 0
+          maxItems: 100
+        page:
+          $ref: '#/components/schemas/PageInfoDTO'
+      required:
+      - data
+      - page
+      additionalProperties: false
+    SessionPageDTO:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionDTO'
+          minItems: 0
+          maxItems: 100
+        page:
+          $ref: '#/components/schemas/PageInfoDTO'
+      required:
+      - data
+      - page
+      additionalProperties: false
+    MessagePageDTO:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MessageDTO'
+          minItems: 0
+          maxItems: 100
+        page:
+          $ref: '#/components/schemas/PageInfoDTO'
+      required:
+      - data
+      - page
+      additionalProperties: false
+    ExecutionPageDTO:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionDTO'
+          minItems: 0
+          maxItems: 100
+        page:
+          $ref: '#/components/schemas/PageInfoDTO'
+      required:
+      - data
+      - page
+      additionalProperties: false
+    ActivityPageDTO:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityDTO'
+          minItems: 0
+          maxItems: 100
+        page:
+          $ref: '#/components/schemas/PageInfoDTO'
+      required:
+      - data
+      - page
+      additionalProperties: false
+    TimeReportGroupDTO:
+      type: object
+      properties:
+        key:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+        label:
+          type: string
+          maxLength: 255
+        metrics:
+          $ref: '#/components/schemas/TimeMetricsDTO'
+      required:
+      - key
+      - label
+      - metrics
+      additionalProperties: false
+    TimeReportDTO:
+      type: object
+      properties:
+        from: *id002
+        to: *id002
+        timezone:
+          type: string
+          maxLength: 100
+        group_by:
+          type: string
+          enum:
+          - task
+          - project
+          - session
+          - day
+        generated_at: *id002
+        metrics:
+          $ref: '#/components/schemas/TimeMetricsDTO'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimeReportGroupDTO'
+          minItems: 0
+          maxItems: 1000
+      required:
+      - from
+      - to
+      - timezone
+      - group_by
+      - generated_at
+      - metrics
+      - groups
+      additionalProperties: false
+      description: metrics es global; union_active_ms de los grupos NO se suma para obtener el global. Los grupos
+        por día pueden contar la misma ejecución en varios días, recortando su duración en cada uno.
+    TaskCreatedPayload:
+      type: object
+      properties:
+        id: *id001
+        title:
+          type: string
+          maxLength: 255
+          minLength: 1
+        description:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+        assignment_source: *id005
+      required:
+      - id
+      - title
+      additionalProperties: false
+    SessionCreatedPayload:
+      type: object
+      properties:
+        id: *id001
+        external_session_id:
+          type: string
+          maxLength: 191
+          minLength: 1
+        agent_name:
+          type: string
+          maxLength: 64
+          minLength: 1
+        agent_version:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+        title:
+          type: string
+          maxLength: 255
+          minLength: 1
+        repository_url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+        worktree_path:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+        branch_name:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+        default_task_id: *id007
+      required:
+      - id
+      - external_session_id
+      - agent_name
+      - title
+      additionalProperties: false
+    SessionContextUpdatedPayload:
+      type: object
+      properties:
+        session_id: *id001
+        context_version:
+          type: integer
+          minimum: 2
+          maximum: 4294967295
+        title:
+          type: string
+          maxLength: 255
+          minLength: 1
+        repository_url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+        worktree_path:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+        branch_name:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+      required:
+      - session_id
+      - context_version
+      - title
+      - repository_url
+      - worktree_path
+      - branch_name
+      additionalProperties: false
+      description: Snapshot completo de metadatos. No cambia default_task_id; hacerlo con records.assigned. No aplicar
+        una versión anterior sobre una nueva.
+    MessageRecordedPayload:
+      type: object
+      properties:
+        id: *id001
+        session_id: *id001
+        external_message_id:
+          type: string
+          maxLength: 191
+          minLength: 1
+        role:
+          type: string
+          enum:
+          - user
+          - assistant
+        content:
+          type: string
+          maxLength: 1000000
+          minLength: 1
+        task_id: *id007
+      required:
+      - id
+      - session_id
+      - external_message_id
+      - role
+      - content
+      additionalProperties: false
+      description: task_id omitido se guarda como null. El plugin debe enviar la tarea observada en captura. No
+        depende de la existencia de ejecuciones.
+    ExecutionStartedPayload:
+      type: object
+      properties:
+        id: *id001
+        session_id: *id001
+        external_execution_id:
+          anyOf:
+          - type: string
+            maxLength: 191
+          - type: 'null'
+        parent_execution_id: *id007
+        task_id: *id007
+        lifecycle_sequence:
+          type: integer
+          const: 1
+        message_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+            description: UUID estable generado por el cliente; minúsculas.
+          minItems: 0
+          maxItems: 100
+          uniqueItems: true
+      required:
+      - id
+      - session_id
+      - lifecycle_sequence
+      - message_ids
+      additionalProperties: false
+      anyOf:
+      - required:
+        - parent_execution_id
+        properties:
+          parent_execution_id: *id001
+      - properties:
+          message_ids:
+            minItems: 1
+      description: Raíz exige message_ids no vacío con mensajes user de la misma sesión. Hijo puede enviar []; parent
+        pertenece al mismo proyecto. started_at=occurred_at. Si task_id falta, null; no inferir al recibir tarde.
+    ExecutionPausedPayload:
+      type: object
+      properties:
+        execution_id: *id001
+        lifecycle_sequence:
+          type: integer
+          minimum: 2
+          maximum: 4294967295
+        reason:
+          type: string
+          enum:
+          - user
+          - permission
+      required:
+      - execution_id
+      - lifecycle_sequence
+      - reason
+      additionalProperties: false
+    ExecutionResumedPayload:
+      type: object
+      properties:
+        execution_id: *id001
+        lifecycle_sequence:
+          type: integer
+          minimum: 2
+          maximum: 4294967295
+      required:
+      - execution_id
+      - lifecycle_sequence
+      additionalProperties: false
+    ExecutionFinishedPayload:
+      type: object
+      properties:
+        execution_id: *id001
+        lifecycle_sequence:
+          type: integer
+          minimum: 2
+          maximum: 4294967295
+        status:
+          type: string
+          enum:
+          - completed
+          - failed
+          - cancelled
+          - interrupted
+        error_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+        error_message:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+      required:
+      - execution_id
+      - lifecycle_sequence
+      - status
+      additionalProperties: false
+    ActivityRecordedPayload:
+      type: object
+      properties:
+        id: *id001
+        session_id: *id001
+        execution_id: *id007
+        task_id: *id007
+        kind: *id017
+        title:
+          type: string
+          maxLength: 255
+          minLength: 1
+        description:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+        started_at: *id003
+        finished_at: *id003
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceDTO'
+          minItems: 0
+          maxItems: 100
+      required:
+      - id
+      - session_id
+      - kind
+      - title
+      - evidence
+      additionalProperties: false
+      description: Una rama creada antes del primer mensaje puede tener execution_id=null. Duración de actividad
+        solo si se observaron ambos extremos; no suma a métricas sobre ejecuciones.
+    ExecutionSummaryUpdatedPayload:
+      type: object
+      properties:
+        execution_id: *id001
+        summary_revision: *id004
+        summary:
+          $ref: '#/components/schemas/ExecutionSummaryContent'
+      required:
+      - execution_id
+      - summary_revision
+      - summary
+      additionalProperties: false
+      description: Misma revisión autoritativa que PUT summary. Nueva revisión=actual+1; superior con hueco queda
+        pending. Menor es stale noop auditable; igual con contenido diferente es SUMMARY_VERSION_CONFLICT. Contadores
+        persistidos por el productor.
+    TaskJiraAssignedPayload:
+      type: object
+      properties:
+        task_id: *id001
+        expected_revision:
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+        jira_key:
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Z0-9]{1,15}-[1-9][0-9]*$
+        source:
+          type: string
+          enum:
+          - user
+          - branch
+          - context
+          - inferred
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+        evidence_message_id:
+          anyOf:
+          - type: string
+            format: uuid
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+            description: UUID estable generado por el cliente; minúsculas.
+          - type: 'null'
+      required:
+      - task_id
+      - expected_revision
+      - jira_key
+      - source
+      additionalProperties: false
+    ExecutionMessagesLinkedPayload:
+      type: object
+      properties:
+        execution_id: *id001
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionMessageLinkDTO'
+          minItems: 1
+          maxItems: 100
+      required:
+      - execution_id
+      - links
+      additionalProperties: false
+      description: Ambas entidades deben existir o el evento queda pendiente. request/steering exigen role=user;
+        response exige role=assistant. Idempotente por par+relación; relación diferente es conflicto.
+    TaskCreatedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: task.created
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/TaskCreatedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    SessionCreatedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: session.created
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/SessionCreatedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    SessionContextUpdatedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: session.context.updated
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/SessionContextUpdatedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    MessageRecordedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: message.recorded
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/MessageRecordedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    ExecutionStartedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: execution.started
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/ExecutionStartedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    ExecutionPausedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: execution.paused
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/ExecutionPausedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    ExecutionResumedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: execution.resumed
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/ExecutionResumedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    ExecutionFinishedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: execution.finished
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/ExecutionFinishedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    ActivityRecordedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: activity.recorded
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/ActivityRecordedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    ExecutionSummaryUpdatedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: execution.summary.updated
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/ExecutionSummaryUpdatedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    TaskJiraAssignedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: task.jira.assigned
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/TaskJiraAssignedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    RecordsAssignedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: records.assigned
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/AssignRecordsRequest'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    ExecutionMessagesLinkedEvent:
+      type: object
+      properties:
+        event_id: *id001
+        schema_version:
+          type: integer
+          const: 1
+        source_id: *id001
+        project_id: *id001
+        type:
+          const: execution.messages.linked
+        occurred_at: *id002
+        payload:
+          $ref: '#/components/schemas/ExecutionMessagesLinkedPayload'
+      required:
+      - event_id
+      - schema_version
+      - source_id
+      - project_id
+      - type
+      - occurred_at
+      - payload
+      additionalProperties: false
+    AgentEvent:
+      oneOf:
+      - $ref: '#/components/schemas/TaskCreatedEvent'
+      - $ref: '#/components/schemas/SessionCreatedEvent'
+      - $ref: '#/components/schemas/SessionContextUpdatedEvent'
+      - $ref: '#/components/schemas/MessageRecordedEvent'
+      - $ref: '#/components/schemas/ExecutionStartedEvent'
+      - $ref: '#/components/schemas/ExecutionPausedEvent'
+      - $ref: '#/components/schemas/ExecutionResumedEvent'
+      - $ref: '#/components/schemas/ExecutionFinishedEvent'
+      - $ref: '#/components/schemas/ActivityRecordedEvent'
+      - $ref: '#/components/schemas/ExecutionSummaryUpdatedEvent'
+      - $ref: '#/components/schemas/TaskJiraAssignedEvent'
+      - $ref: '#/components/schemas/RecordsAssignedEvent'
+      - $ref: '#/components/schemas/ExecutionMessagesLinkedEvent'
+      discriminator:
+        propertyName: type
+        mapping:
+          task.created: '#/components/schemas/TaskCreatedEvent'
+          session.created: '#/components/schemas/SessionCreatedEvent'
+          session.context.updated: '#/components/schemas/SessionContextUpdatedEvent'
+          message.recorded: '#/components/schemas/MessageRecordedEvent'
+          execution.started: '#/components/schemas/ExecutionStartedEvent'
+          execution.paused: '#/components/schemas/ExecutionPausedEvent'
+          execution.resumed: '#/components/schemas/ExecutionResumedEvent'
+          execution.finished: '#/components/schemas/ExecutionFinishedEvent'
+          activity.recorded: '#/components/schemas/ActivityRecordedEvent'
+          execution.summary.updated: '#/components/schemas/ExecutionSummaryUpdatedEvent'
+          task.jira.assigned: '#/components/schemas/TaskJiraAssignedEvent'
+          records.assigned: '#/components/schemas/RecordsAssignedEvent'
+          execution.messages.linked: '#/components/schemas/ExecutionMessagesLinkedEvent'
+    EventBatchRequest:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentEvent'
+          minItems: 1
+          maxItems: 100
+      required:
+      - events
+      additionalProperties: false
+      description: Máximo 2 MiB de JSON total. El servicio valida cada sobre/payload y procesa cada ítem independientemente.
+        body que no tenga forma de lote devuelve 400. Evento inválido se rechaza por ítem; no frena los válidos.
+    EventResultDTO:
+      type: object
+      properties:
+        event_index:
+          type: integer
+          minimum: 0
+          maximum: 99
+        event_id: *id007
+        delivery:
+          type: string
+          enum:
+          - accepted
+          - duplicate
+          - rejected
+        processing_status:
+          anyOf:
+          - type: string
+            enum:
+            - pending
+            - applied
+            - rejected
+          - type: 'null'
+        received_at: *id003
+        code:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+        message:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+        missing_dependencies:
+          type: array
+          items:
+            type: string
+            maxLength: 255
+          minItems: 0
+          maxItems: 100
+      required:
+      - event_index
+      - event_id
+      - delivery
+      - processing_status
+      - received_at
+      - code
+      - message
+      - missing_dependencies
+      additionalProperties: false
+      description: accepted/duplicate confirma persistencia durable, no proyección exitosa. delivery=rejected no
+        acepta ese cuerpo (p.ej. EVENT_ID_CONFLICT); processing_status=rejected indica un error de negocio durable
+        y terminal. Verificar cada ítem aunque HTTP=200.
+    EventBatchResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventResultDTO'
+          minItems: 1
+          maxItems: 100
+      required:
+      - results
+      additionalProperties: false
+    EventReceiptDTO:
+      type: object
+      properties:
+        event:
+          $ref: '#/components/schemas/AgentEvent'
+        received_at: *id002
+        processed_at: *id003
+        processing_status:
+          type: string
+          enum:
+          - pending
+          - applied
+          - rejected
+        retry_count:
+          type: integer
+          minimum: 0
+          maximum: 4294967295
+        code:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+        message:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+        missing_dependencies:
+          type: array
+          items:
+            type: string
+            maxLength: 255
+          minItems: 0
+          maxItems: 100
+      required:
+      - event
+      - received_at
+      - processed_at
+      - processing_status
+      - retry_count
+      - code
+      - message
+      - missing_dependencies
+      additionalProperties: false

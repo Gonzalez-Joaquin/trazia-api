@@ -1,7 +1,7 @@
 import express, { Application } from 'express'
 import morgan from 'morgan'
 
-import defaultRoutes from './Routes/default.routes'
+import defaultRoutes from './routes/default.routes'
 
 class App {
     private App: Application
@@ -23,7 +23,7 @@ class App {
     }
 
     Routes() {
-        this.App.use('/users', userRoutes)
+        this.App.use('/', defaultRoutes)
     }
 
     async Listen() {

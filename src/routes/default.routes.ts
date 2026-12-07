@@ -7,5 +7,4 @@ const defaultRoutes = Router()
 defaultRoutes.route('/')
     .get(controller.getAll)
 
-
 export default defaultRoutes

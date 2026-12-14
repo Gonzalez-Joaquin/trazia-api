@@ -9,7 +9,10 @@
         "start": "node --env-file-if-exists=.env build/index.js",
         "run": "npm run build",
         "typecheck": "tsc --noEmit",
-        "lint": "eslint src"
+        "lint": "eslint src",
+        "workspace": "node -r ts-node/register src/commands/workspaces.ts",
+        "test:workspaces": "node --test tests/workspaces.test.cjs",
+        "test:workspaces:mysql": "node --test tests/workspaces.mysql.test.cjs"
     },
     "keywords": [],
     "author": "Joaquin 'Joaquito' Gonzalez",

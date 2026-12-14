@@ -21,3 +21,5 @@ COMMIT;
 
 -- Completar los nombres descriptivos, repository_url y default_branch mediante
 -- PATCH /api/v1/projects/{project_id}; no se asumen repositorios ni ramas del usuario.
+-- Legacy initial-owner seed only: run before the workspace migration, never for new workspaces.
+-- Provisioning creates no projects; use fresh UUIDs through the API. See docs/workspaces.md.

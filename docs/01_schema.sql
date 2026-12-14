@@ -1,4 +1,6 @@
 -- Bitacora IA v1: esquema inicial para MySQL 8.0.16+ / MySQL 8.4.
+-- Legacy bootstrap only. After import, follow docs/workspaces.md and run the workspace migration.
+-- Do not import this file into an existing or workspace-migrated database.
 -- Importar una sola vez, antes de 02_seed_projects.sql.
 -- Este archivo define tablas y restricciones; no implementa la API ni el worker.
 -- No contiene DROP, no desactiva restricciones ni crea datos operativos.

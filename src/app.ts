@@ -2,7 +2,7 @@ import express, { Application } from 'express'
 import morgan from 'morgan'
 
 import { authenticate, errorHandler, ApiError } from './utils/errors'
-import { config } from './config'
+import { properties } from './config'
 
 import projectsRoutes from './routes/projects.routes'
 import defaultRoutes from './routes/default.routes'
@@ -19,7 +19,7 @@ class App {
     }
 
     Settings() {
-        this.App.set('port', this.PORT ?? config.port)
+        this.App.set('port', this.PORT ?? properties.port)
         this.App.disable('x-powered-by')
     }
 

@@ -1,6 +1,6 @@
 import { randomUUID, createHash, timingSafeEqual } from 'crypto'
 import { ErrorRequestHandler, RequestHandler } from 'express'
-import { config } from '../config'
+import { properties } from '../config'
 
 export class ApiError extends Error {
     constructor(
@@ -22,7 +22,7 @@ export const authenticate: RequestHandler = (req, res, next) => {
     const digest = (value: string) => createHash('sha256')
         .update(value)
         .digest()
-    if (!match || !timingSafeEqual(digest(match[1]), digest(config.apiToken))) {
+    if (!match || !timingSafeEqual(digest(match[1]), digest(properties.apiToken))) {
         res.setHeader('WWW-Authenticate', 'Bearer')
         return next(new ApiError(401, 'UNAUTHORIZED', 'Missing or invalid Bearer credential'))
     }

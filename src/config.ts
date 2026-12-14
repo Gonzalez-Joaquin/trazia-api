@@ -1,3 +1,7 @@
+import { config } from 'dotenv'
+
+config({ quiet: true })
+
 const required = (name: string, allowEmpty = false): string => {
     const value = process.env[name]
     if (value === undefined || (!allowEmpty && !value.trim())) {
@@ -16,14 +20,22 @@ const port = (name: string, fallback: number): number => {
 
 process.env.TZ = 'UTC'
 
-export const config = {
-    port: port('PORT', 5000),
-    apiToken: required('API_TOKEN'),
+const PORT = port('PORT', 5000)
+const API_TOKEN = required('API_TOKEN')
+const DB_HOST = required('DB_HOST')
+const DB_PORT = port('DB_PORT', 3306)
+const DB_NAME = required('DB_NAME')
+const DB_USER = required('DB_USER')
+const DB_PASSWORD = required('DB_PASSWORD', true)
+
+export const properties = {
+    port: PORT,
+    apiToken: API_TOKEN,
     database: {
-        host: required('DB_HOST'),
-        port: port('DB_PORT', 3306),
-        database: required('DB_NAME'),
-        user: required('DB_USER'),
-        password: required('DB_PASSWORD', true),
+        host: DB_HOST,
+        port: DB_PORT,
+        database: DB_NAME,
+        user: DB_USER,
+        password: DB_PASSWORD,
     },
 }

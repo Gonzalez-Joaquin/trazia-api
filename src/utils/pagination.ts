@@ -1,11 +1,11 @@
 import { createHmac, timingSafeEqual } from 'crypto'
-import { config } from '../config'
+import { properties } from '../config'
 import { ListQuery, PageDTO } from '../models/api'
 import { invalid } from './errors'
 import { normalizedJSON } from './mutation'
 import { uuidPattern } from './validation'
 
-const signature = (payload: string): Buffer => createHmac('sha256', config.apiToken)
+const signature = (payload: string): Buffer => createHmac('sha256', properties.apiToken)
     .update(payload)
     .digest()
 const filterKey = (resource: string, query: ListQuery): string => {

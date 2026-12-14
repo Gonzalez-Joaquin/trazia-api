@@ -23,27 +23,33 @@ export const asyncRoute =
                 .catch(next)
         }
 
+const mysqlErrors = new Map<string, [status: number, code: string, message: string]>([
+    ['ER_DUP_ENTRY', [409, 'IDENTITY_CONFLICT', 'ID or project code already exists']],
+    ['ER_NO_REFERENCED_ROW_2', [422, 'INVALID_RELATION', 'Related resource not found']],
+    ['ER_CHECK_CONSTRAINT_VIOLATED', [422, 'BUSINESS_RULE', 'Invalid business data']],
+])
+
+const connectionErrorPattern =
+    /^(ECONN|ETIMEDOUT|ENOTFOUND|EHOST|EAI_|PROTOCOL_|ER_ACCESS_DENIED|ER_BAD_DB|ER_NO_SUCH_TABLE|ER_CON_COUNT|ER_LOCK_)/
+
+const resolveError = (error: unknown): ApiError => {
+    if (error instanceof ApiError) return error
+
+    const source = error as { type?: string; status?: number; code?: string } | null | undefined
+    if (source?.type === 'entity.too.large') return new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Body exceeds 2 MiB')
+    if (source?.status === 400) return new ApiError(400, 'VALIDATION_ERROR', 'Invalid JSON or request path')
+
+    const definition = mysqlErrors.get(source?.code ?? '')
+    if (definition) return new ApiError(...definition)
+    if (source?.code && connectionErrorPattern.test(source.code)) {
+        return new ApiError(503, 'SERVICE_UNAVAILABLE', 'Database unavailable; retry later')
+    }
+    return new ApiError(500, 'INTERNAL_ERROR', 'Unexpected server error')
+}
+
 export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
     if (res.headersSent) return next(error)
-    const code = error?.code as string | undefined
-    let failure: ApiError
-    if (error instanceof ApiError) failure = error
-    else if (error?.type === 'entity.too.large') failure = new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Body exceeds 2 MiB')
-    else if (error?.status === 400) failure = new ApiError(400, 'VALIDATION_ERROR', 'Invalid JSON or request path')
-    else if (code === 'ER_DUP_ENTRY')
-        failure = new ApiError(409, 'IDENTITY_CONFLICT', 'ID or project code already exists')
-    else if (code === 'ER_NO_REFERENCED_ROW_2')
-        failure = new ApiError(422, 'INVALID_RELATION', 'Related resource not found')
-    else if (code === 'ER_CHECK_CONSTRAINT_VIOLATED')
-        failure = new ApiError(422, 'BUSINESS_RULE', 'Invalid business data')
-    else if (
-        code &&
-        /^(ECONN|ETIMEDOUT|ENOTFOUND|EHOST|EAI_|PROTOCOL_|ER_ACCESS_DENIED|ER_BAD_DB|ER_NO_SUCH_TABLE|ER_CON_COUNT|ER_LOCK_)/.test(
-            code
-        )
-    ) {
-        failure = new ApiError(503, 'SERVICE_UNAVAILABLE', 'Database unavailable; retry later')
-    } else failure = new ApiError(500, 'INTERNAL_ERROR', 'Unexpected server error')
+    const failure = resolveError(error)
     res.status(failure.status)
         .json({
             error: {

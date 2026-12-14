@@ -1,6 +1,5 @@
-import { randomUUID, createHash, timingSafeEqual } from 'crypto'
+import { randomUUID } from 'crypto'
 import { ErrorRequestHandler, RequestHandler } from 'express'
-import { properties } from '../config'
 
 export class ApiError extends Error {
     constructor(
@@ -15,18 +14,6 @@ export class ApiError extends Error {
 
 export const invalid = (field: string, message = 'Invalid value'): never => {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid request', [{ field, message }])
-}
-
-export const authenticate: RequestHandler = (req, res, next) => {
-    const match = /^Bearer ([^\s]+)$/i.exec(req.get('authorization') ?? '')
-    const digest = (value: string) => createHash('sha256')
-        .update(value)
-        .digest()
-    if (!match || !timingSafeEqual(digest(match[1]), digest(properties.apiToken))) {
-        res.setHeader('WWW-Authenticate', 'Bearer')
-        return next(new ApiError(401, 'UNAUTHORIZED', 'Missing or invalid Bearer credential'))
-    }
-    next()
 }
 
 export const asyncRoute =

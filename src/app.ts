@@ -1,7 +1,7 @@
 import express, { Application } from 'express'
 import morgan from 'morgan'
 
-import { authenticate, errorHandler, ApiError } from './utils/errors'
+import { errorHandler, ApiError } from './utils/errors'
 import { properties } from './config'
 
 import projectsRoutes from './routes/projects.routes'
@@ -25,7 +25,6 @@ class App {
 
     MiddleWares() {
         this.App.use(morgan('dev'))
-        this.App.use('/api/v1', authenticate)
         this.App.use(express.json({ limit: '2mb' }))
     }
 

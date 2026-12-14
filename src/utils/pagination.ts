@@ -5,7 +5,8 @@ import { invalid } from './errors'
 import { normalizedJSON } from './mutation'
 import { uuidPattern } from './validation'
 
-const signature = (payload: string): Buffer => createHmac('sha256', properties.apiToken)
+// Cursor integrity is not access control; public pagination does not require a secret.
+const signature = (payload: string): Buffer => createHmac('sha256', properties.cursorKey)
     .update(payload)
     .digest()
 const filterKey = (resource: string, query: ListQuery): string => {

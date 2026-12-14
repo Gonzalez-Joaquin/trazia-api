@@ -49,7 +49,7 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
             error: {
                 code: failure.code,
                 message: failure.message,
-                request_id: randomUUID(),
+                request_id: res.locals.requestId ?? randomUUID(),
                 ...(failure.details ? { details: failure.details } : {}),
             },
         })

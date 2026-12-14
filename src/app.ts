@@ -1,8 +1,8 @@
 import express, { Application } from 'express'
-import morgan from 'morgan'
 
 import { errorHandler, ApiError } from './utils/errors'
 import { properties } from './config'
+import { requestLogger, requestBodyLogger } from './utils/logger'
 
 import projectsRoutes from './routes/projects.routes'
 import defaultRoutes from './routes/default.routes'
@@ -24,8 +24,9 @@ class App {
     }
 
     MiddleWares() {
-        this.App.use(morgan('dev'))
+        this.App.use(requestLogger)
         this.App.use(express.json({ limit: '2mb' }))
+        this.App.use(requestBodyLogger)
     }
 
     Routes() {

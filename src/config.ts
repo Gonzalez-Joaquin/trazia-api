@@ -21,6 +21,8 @@ const port = (name: string, fallback: number): number => {
 process.env.TZ = 'UTC'
 
 const PORT = port('PORT', 5000)
+const bodyLogging = process.env.LOG_REQUEST_BODY ?? 'false'
+if (bodyLogging !== 'true' && bodyLogging !== 'false') throw new Error('Invalid environment variable: LOG_REQUEST_BODY')
 // Optional legacy cursor key, never used to authenticate requests.
 const CURSOR_KEY = process.env.API_TOKEN ?? ''
 const DB_HOST = required('DB_HOST')
@@ -32,6 +34,7 @@ const DB_PASSWORD = required('DB_PASSWORD', true)
 export const properties = {
     port: PORT,
     cursorKey: CURSOR_KEY,
+    logRequestBody: bodyLogging === 'true',
     database: {
         host: DB_HOST,
         port: DB_PORT,

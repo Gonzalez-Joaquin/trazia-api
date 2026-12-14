@@ -5,6 +5,7 @@ const { readFileSync } = require('node:fs')
 const { spawn, execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const path = require('node:path')
+const { captureHTTPLogs } = require('./helpers/http-log-output.cjs')
 
 const enabled = process.env.TRAZIA_TEST_MYSQL === '1'
 
@@ -26,9 +27,8 @@ test('real MySQL: migrate legacy data and isolate two personal workspaces', { sk
     const connection = await mysql.createConnection({ ...properties.database, timezone: 'Z', multipleStatements: true })
     let server
     let child
-    const logs = []
-    const originalInfo = console.info
-    console.info = line => logs.push(JSON.parse(line))
+    const logOutput = captureHTTPLogs()
+    const logs = logOutput.lines
     const old = Object.fromEntries(
         [
             'project',
@@ -525,21 +525,27 @@ test('real MySQL: migrate legacy data and isolate two personal workspaces', { sk
             }
         })
         await t.test(
-            'technical logs contain workspace metadata but no key, conversation, body, query or response payload',
+            'Morgan emits one sanitized completion record with workspace metadata and optional body',
             async () => {
                 const marker = 'do-not-log-conversation-fixture'
-                await callA('POST', '/tasks', {
+                const created = await callA('POST', '/tasks', {
                     id: randomUUID(),
                     project_id: projectA.id,
                     title: marker,
                     description: marker,
                 })
-                await callA('GET', `/tasks?q=${marker}`)
-                const output = JSON.stringify(logs)
-                for (const secret of [a.credential.key, b.credential.key, secondA.credential.key, marker])
+                const listed = await callA('GET', `/tasks?q=${marker}`)
+                const createdLog = await logOutput.waitFor(created.requestId)
+                const listedLog = await logOutput.waitFor(listed.requestId)
+                const output = logs.join('\n')
+                for (const secret of [a.credential.key, b.credential.key, secondA.credential.key])
                     assert.ok(!output.includes(secret))
-                assert.ok(logs.some(row => row.event === 'request.out' && row.workspace_id === a.workspace.id))
-                assert.ok(logs.every(row => !('body' in row) && !('query' in row) && !('response' in row)))
+                assert.ok(createdLog.includes(`workspace_id=${a.workspace.id}`))
+                assert.ok(createdLog.includes(`credential_id=${a.credential.id}`))
+                assert.equal(logs.filter(line => line.includes(`request_id=${created.requestId}`)).length, 1)
+                assert.ok(createdLog.includes(properties.logRequestBody ? `"title":"${marker}"` : 'body=[disabled]'))
+                assert.ok(listedLog.includes(`query={"q":"${marker}"}`))
+                assert.ok(!createdLog.includes('response='))
             }
         )
         await t.test(
@@ -657,7 +663,7 @@ test('real MySQL: migrate legacy data and isolate two personal workspaces', { sk
             child = undefined
         })
     } finally {
-        console.info = originalInfo
+        logOutput.restore()
         if (child) child.kill('SIGTERM')
         if (server) await new Promise(resolve => server.close(resolve))
         await connection.end()

@@ -2,7 +2,7 @@ import express, { Application } from 'express'
 
 import { errorHandler, ApiError, asyncRoute } from './utils/errors'
 import { properties } from './config'
-import { requestLogger } from './utils/logger'
+import { requestLogger, captureRequestBody } from './utils/logger'
 import { authenticateWorkspace } from './utils/workspace-auth'
 
 import projectsRoutes from './routes/projects.routes'
@@ -34,6 +34,7 @@ class App {
             })
         )
         this.App.use(express.json({ limit: '2mb' }))
+        this.App.use(captureRequestBody)
     }
 
     Routes() {

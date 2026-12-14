@@ -50,6 +50,7 @@ const resolveError = (error: unknown): ApiError => {
 export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
     if (res.headersSent) return next(error)
     const failure = resolveError(error)
+    res.locals.errorCode = failure.code
     res.status(failure.status)
         .json({
             error: {

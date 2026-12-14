@@ -87,7 +87,7 @@ No DTO accepts `workspace_id`. Body/query attempts are validation errors; arbitr
 
 POST/PATCH still require a UUID `Idempotency-Key`; PATCH still requires `expected_revision`. Reuse the same operation key **only** for the same request. The same key can independently exist in different workspaces. Replay happens before revision validation, and business changes plus the response are committed on the same connection. Legacy `/api/v1/...` strings remain internal idempotency resource identifiers to preserve existing stored results; they are **not** route prefixes.
 
-Cursors are bound to resource, filters and authenticated workspace. Old pre-workspace cursors must be replaced by starting a new listing. Optional legacy `API_TOKEN` remains a cursor-integrity key, not an API credential. Request logs contain IDs, method/resource, status and timing, never headers, query contents, request bodies or responses containing conversations.
+Cursors are bound to resource, filters and authenticated workspace. Old pre-workspace cursors must be replaced by starting a new listing. Optional legacy `API_TOKEN` remains a cursor-integrity key, not an API credential. Morgan writes one completion record with IDs, normalized route, status, total duration and sanitized params/query. Sanitized body previews are opt-in through `LOG_REQUEST_BODY=true` (default false); headers, raw bodies and response bodies are excluded. See [HTTP logging](http-logging.md) for privacy controls and examples.
 
 ## Migration details and recovery
 

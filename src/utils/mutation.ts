@@ -15,12 +15,16 @@ export const normalizedJSON = (body: object): string => JSON.stringify(body, Obj
 
 const replay = async (
     connection: PoolConnection,
+    workspaceId: string,
     key: string,
     method: string,
     path: string,
     hash: string
 ): Promise<MutationResult | null> => {
-    const [rows] = await connection.execute<RowDataPacket[]>('SELECT * FROM idempotency_keys WHERE id = ?', [key])
+    const [rows] = await connection.execute<RowDataPacket[]>(
+        'SELECT * FROM idempotency_keys WHERE workspace_id = ? AND id = ?',
+        [workspaceId, key]
+    )
     if (!rows.length) return null
     const row = rows[0]
     if (row.method !== method || row.request_path !== path || row.request_hash !== hash) {
@@ -31,6 +35,7 @@ const replay = async (
 
 export const mutate = async (
     req: Request,
+    workspaceId: string,
     path: string,
     work: (connection: PoolConnection) => Promise<MutationResult>
 ): Promise<MutationResult> => {
@@ -42,7 +47,7 @@ export const mutate = async (
         for (let attempt = 0; ; attempt++) {
             await connection.beginTransaction()
             try {
-                const existing = await replay(connection, key, req.method, path, hash)
+                const existing = await replay(connection, workspaceId, key, req.method, path, hash)
                 if (existing) {
                     await connection.commit()
                     return existing
@@ -50,16 +55,16 @@ export const mutate = async (
                 const result = await work(connection)
                 await connection.execute(
                     `INSERT INTO idempotency_keys
-                        (id, method, request_path, request_hash, response_status, response_body)
-                     VALUES (?, ?, ?, ?, ?, ?)`,
-                    [key, req.method, path, hash, result.status, JSON.stringify(result.body)]
+                        (workspace_id, id, method, request_path, request_hash, response_status, response_body)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                    [workspaceId, key, req.method, path, hash, result.status, JSON.stringify(result.body)]
                 )
                 await connection.commit()
                 return result
             } catch (error) {
                 await connection.rollback()
                 // A competing request may have committed while this transaction waited.
-                const existing = await replay(connection, key, req.method, path, hash)
+                const existing = await replay(connection, workspaceId, key, req.method, path, hash)
                 if (existing) return existing
                 if ((error as { code?: string }).code === 'ER_LOCK_DEADLOCK' && attempt < 2) continue
                 throw error

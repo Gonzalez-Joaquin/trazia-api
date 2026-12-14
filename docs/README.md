@@ -1,5 +1,9 @@
 # Bitácora IA — contrato de API v1
 
+> Current implementation and database upgrade: [Workspace isolation guide](workspaces.md).
+> The eight project/task endpoints use `/projects` and `/tasks` with `X-Trazia-Key`.
+> The older `/api/v1`, Bearer and single-owner decisions below are historical; the remaining endpoint catalog is future scope.
+
 Este paquete define la API y la base de datos para una bitácora automática de trabajo con IA. Está pensado para que implementes el servidor desde cero con **TypeScript, Express y MySQL mediante `mysql2`**, siguiendo la base tecnológica de tu repositorio de curso.
 
 La aplicación registra proyectos, tareas, sesiones, mensajes, ejecuciones y actividades. Una tarea puede empezar sin ticket de Jira y vincularse más adelante, conservando el historial. La web consulta esta información; el plugin de OpenCode la genera automáticamente.

@@ -1,6 +1,8 @@
-# Prepare workspace storage and installation credentials
+# Run Trazia with isolated personal workspaces
 
-This unit adds the offline migration and local provisioning commands. Install the accompanying API-isolation unit before migrating or exposing the API. Keep every writer stopped throughout rollout.
+Trazia uses one MySQL database. An installation credential resolves one active workspace on the server; every project/task operation uses that request-local context. Several installations can share a personal workspace without sharing credentials.
+
+Current business routes are `/projects` and `/tasks`, **not** `/api/v1/...`. They now require `X-Trazia-Key`; the previous public/Bearer documentation describes earlier versions. `/health` remains public. There is no human login, user-management API, analysis API or event-capture endpoint in this block.
 
 ## Quick path: preserve an existing development database
 
@@ -21,7 +23,7 @@ This unit adds the offline migration and local provisioning commands. Install th
       --client-name "OpenCode laptop"
     ```
 
-6. Save the returned `credential.key` securely. It is displayed **once** and cannot be retrieved from the database. Keep all writers stopped until the accompanying API-isolation commit is installed. Then start the updated API and use the key.
+6. Save the returned `credential.key` securely. It is displayed **once** and cannot be retrieved from the database. Start the updated API with `npm run dev`, check `/health`, then check `/projects` with the key.
 
 The confirmation flags are operator assertions, not an online write fence. The command also takes a database-scoped migration lock and rejects other visible database sessions. Session inspection cannot replace stopping all writers, especially clients using other accounts. Never run this migration while an older API or another producer can reconnect.
 
@@ -51,6 +53,42 @@ The local command prints workspace ID, credential ID, source ID and the new secr
 
 To disable access, an authorized database operator can set `workspace_credentials.active = 0` for a credential or `workspaces.active = 0` for a workspace. Update `updated_at` in the same statement. Lost keys must be replaced, not recovered. Use TLS outside a trusted local environment.
 
+## Call the existing endpoints
+
+Read a key without storing its literal value in shell history:
+
+```bash
+read -rs TRAZIA_KEY
+export TRAZIA_KEY
+printf '\n'
+curl -i http://localhost:5000/projects -H "X-Trazia-Key: $TRAZIA_KEY"
+```
+
+For a fresh workspace, create a project with a new UUID and a new operation key:
+
+```bash
+PROJECT_ID="$(node -p "require('node:crypto').randomUUID()")"
+OPERATION_ID="$(node -p "require('node:crypto').randomUUID()")"
+curl -i http://localhost:5000/projects \
+  -H "X-Trazia-Key: $TRAZIA_KEY" \
+  -H "Idempotency-Key: $OPERATION_ID" \
+  -H 'Content-Type: application/json' \
+  -d "{\"id\":\"$PROJECT_ID\",\"code\":\"OUL\",\"name\":\"My project\"}"
+
+TASK_ID="$(node -p "require('node:crypto').randomUUID()")"
+curl -i http://localhost:5000/tasks \
+  -H "X-Trazia-Key: $TRAZIA_KEY" \
+  -H "Idempotency-Key: $(node -p "require('node:crypto').randomUUID()")" \
+  -H 'Content-Type: application/json' \
+  -d "{\"id\":\"$TASK_ID\",\"project_id\":\"$PROJECT_ID\",\"title\":\"First task\"}"
+```
+
+No DTO accepts `workspace_id`. Body/query attempts are validation errors; arbitrary workspace headers do not select a workspace. The installation key is the sole workspace selector. Cross-workspace resource lookups and updates return `404`. Invalid, missing or inactive credentials/workspaces return `401`; database failures return the existing unavailable/error response, not a fabricated authentication result.
+
+POST/PATCH still require a UUID `Idempotency-Key`; PATCH still requires `expected_revision`. Reuse the same operation key **only** for the same request. The same key can independently exist in different workspaces. Replay happens before revision validation, and business changes plus the response are committed on the same connection. Legacy `/api/v1/...` strings remain internal idempotency resource identifiers to preserve existing stored results; they are **not** route prefixes.
+
+Cursors are bound to resource, filters and authenticated workspace. Old pre-workspace cursors must be replaced by starting a new listing. Optional legacy `API_TOKEN` remains a cursor-integrity key, not an API credential. Request logs contain IDs, method/resource, status and timing, never headers, query contents, request bodies or responses containing conversations.
+
 ## Migration details and recovery
 
 Implementation: `src/db/workspace-migration.ts`, invoked by `src/commands/workspaces.ts`. It inspects existing tables/indexes/FKs before changing them. It refuses incomplete legacy schemas, unexpected identity constraints, triggers, automatic timestamp updates, disabled FK checks and unrecognized partial migrations.
@@ -71,6 +109,19 @@ A completed migration can be checked again without `--name`, or with the same na
 
 ## Focused verification
 
-Run `npm run typecheck`, `npm run build`, `npm run lint` and `npm run test:workspaces`.
-The unit tests cover key generation and local CLI input. For real migration checks, use an existing, empty disposable local database whose name starts with `trazia_` and includes `test`, set its explicit `DB_*` credentials, then run `TRAZIA_TEST_MYSQL=1 npm run test:workspaces:mysql`.
-This unit's real-engine suite checks legacy preservation, maintenance guards, scoped storage identities and provisioning, not HTTP workspace isolation. It refuses nonempty targets and never drops or truncates data. The subsequent API unit adds the endpoint checks.
+```bash
+npm run typecheck
+npm run build
+npm run lint
+npm run test:workspaces
+```
+
+The unit suite uses an isolated SQL double for missing-key checks, plus key/cursor/CLI checks. It is not evidence of MySQL persistence.
+
+For real-engine checks, supply an **existing, empty, disposable** database on a local MySQL instance. Its name must start with `trazia_` and include `test`. Set explicit `DB_*` test credentials and opt in:
+
+```bash
+TRAZIA_TEST_MYSQL=1 npm run test:workspaces:mysql
+```
+
+The suite refuses a nonempty target and never drops/truncates existing tables. It creates identifiable fixtures in all eleven legacy tables, runs the real migration, verifies preservation, creates two workspace credentials and exercises isolation, SQL FKs, scoped identities/replays/cursors, concurrent requests, logs and API-process restart. It leaves fixtures available for inspection; use another empty disposable database for each run. Without opt-in it reports **skipped**, not a MySQL pass. Never point it at your development or production data.

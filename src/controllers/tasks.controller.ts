@@ -10,9 +10,10 @@ import { validateBody, validateId, validateList } from '../utils/validation'
 
 const getAll = async (req: Request, res: Response) => {
     const query = validateList(req, 'tasks')
-    const cursor = cursorWhere('tasks', query, 't')
-    const clauses = ['1 = 1']
-    const values: unknown[] = []
+    const workspaceId = res.locals.workspace.id
+    const cursor = cursorWhere('tasks', query, 't', workspaceId)
+    const clauses = ['t.workspace_id = ?']
+    const values: unknown[] = [workspaceId]
     if (!query.include_merged) clauses.push('t.merged_into_task_id IS NULL')
     for (const key of ['project_id', 'status'] as const) {
         if (query[key] !== undefined) {
@@ -37,23 +38,32 @@ const getAll = async (req: Request, res: Response) => {
         [...values, ...cursor.values, query.limit + 1]
     )
     const tasks: TaskDTO[] = []
-    for (const row of rows) tasks.push(await taskDTO(connection, row))
-    return res.json(page(tasks, 'tasks', query))
+    for (const row of rows) tasks.push(await taskDTO(connection, workspaceId, row))
+    return res.json(page(tasks, 'tasks', query, workspaceId))
 }
 
 const create = async (req: Request, res: Response) => {
     const body = validateBody<CreateTaskRequest>(req, 'tasks')
-    const result = await mutate(req, '/api/v1/tasks', async connection => {
-        const [projects] = await connection.execute<RowDataPacket[]>('SELECT id FROM projects WHERE id = ? FOR SHARE', [
-            body.project_id,
-        ])
+    const workspaceId = res.locals.workspace.id
+    const result = await mutate(req, workspaceId, '/api/v1/tasks', async connection => {
+        const [projects] = await connection.execute<RowDataPacket[]>(
+            'SELECT id FROM projects WHERE workspace_id = ? AND id = ? FOR SHARE',
+            [workspaceId, body.project_id]
+        )
         if (!projects.length) throw new ApiError(404, 'NOT_FOUND', 'Project not found')
         await connection.execute(
-            `INSERT INTO tasks (id, project_id, title, description, assignment_source)
-             VALUES (?, ?, ?, ?, ?)`,
-            [body.id, body.project_id, body.title, body.description ?? null, body.assignment_source ?? 'provisional']
+            `INSERT INTO tasks (workspace_id, id, project_id, title, description, assignment_source)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+            [
+                workspaceId,
+                body.id,
+                body.project_id,
+                body.title,
+                body.description ?? null,
+                body.assignment_source ?? 'provisional',
+            ]
         )
-        return { status: 201, body: await findTask(connection, body.id) }
+        return { status: 201, body: await findTask(connection, workspaceId, body.id) }
     })
     return res.status(result.status)
         .json(result.body)
@@ -62,15 +72,20 @@ const create = async (req: Request, res: Response) => {
 const getEntry = async (req: Request, res: Response) => {
     const id = validateId(req.params.task_id, 'task_id')
     const connection = await getConnection()
-    const task = await findTask(connection, id)
+    const workspaceId = res.locals.workspace.id
+    const task = await findTask(connection, workspaceId, id)
     return res.json(task)
 }
 
 const updateEntry = async (req: Request, res: Response) => {
     const id = validateId(req.params.task_id, 'task_id')
     const body = validateBody<UpdateTaskRequest>(req, 'tasks', true)
-    const result = await mutate(req, `/api/v1/tasks/${id}`, async connection => {
-        const [rows] = await connection.execute<RowDataPacket[]>('SELECT * FROM tasks WHERE id = ? FOR UPDATE', [id])
+    const workspaceId = res.locals.workspace.id
+    const result = await mutate(req, workspaceId, `/api/v1/tasks/${id}`, async connection => {
+        const [rows] = await connection.execute<RowDataPacket[]>(
+            'SELECT * FROM tasks WHERE workspace_id = ? AND id = ? FOR UPDATE',
+            [workspaceId, id]
+        )
         if (!rows.length) throw new ApiError(404, 'NOT_FOUND', 'Task not found')
         const task = rows[0]
         if (task.merged_into_task_id !== null) {
@@ -82,17 +97,19 @@ const updateEntry = async (req: Request, res: Response) => {
             `UPDATE tasks SET title = ?, description = ?, status = ?,
                 resolved_at = CASE WHEN ? = 'resolved' THEN COALESCE(resolved_at, UTC_TIMESTAMP(3))
                     WHEN ? = 'archived' THEN resolved_at ELSE NULL END,
-                revision = revision + 1, updated_at = GREATEST(updated_at, UTC_TIMESTAMP(3)) WHERE id = ?`,
+                revision = revision + 1, updated_at = GREATEST(updated_at, UTC_TIMESTAMP(3))
+             WHERE workspace_id = ? AND id = ?`,
             [
                 body.title ?? task.title,
                 body.description === undefined ? task.description : body.description,
                 status,
                 status,
                 status,
+                workspaceId,
                 id,
             ]
         )
-        return { status: 200, body: await findTask(connection, id) }
+        return { status: 200, body: await findTask(connection, workspaceId, id) }
     })
     return res.status(result.status)
         .json(result.body)

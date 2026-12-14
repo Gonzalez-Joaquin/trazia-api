@@ -8,7 +8,7 @@ const path = require('node:path')
 
 const enabled = process.env.TRAZIA_TEST_MYSQL === '1'
 
-test('real MySQL: preserve legacy data and provision isolated workspaces', { skip: !enabled }, async t => {
+test('real MySQL: migrate legacy data and isolate two personal workspaces', { skip: !enabled }, async t => {
     assert.ok(['127.0.0.1', 'localhost', '::1'].includes(process.env.DB_HOST), 'test server must be loopback')
     assert.match(
         process.env.DB_NAME ?? '',
@@ -255,6 +255,407 @@ test('real MySQL: preserve legacy data and provision isolated workspaces', { ski
             }
         )
 
+        server = await new App(0).Listen()
+        let base = `http://127.0.0.1:${server.address().port}`
+        const request = async (key, method, url, body, idempotency = randomUUID(), headers = {}) => {
+            const response = await fetch(base + url, {
+                method,
+                headers: {
+                    ...(key ? { 'X-Trazia-Key': key } : {}),
+                    'Content-Type': 'application/json',
+                    'Idempotency-Key': idempotency,
+                    ...headers,
+                },
+                ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            })
+            return {
+                status: response.status,
+                body: await response.json(),
+                requestId: response.headers.get('x-request-id'),
+            }
+        }
+        const callA = (...args) => request(a.credential.key, ...args)
+        const callB = (...args) => request(b.credential.key, ...args)
+        await t.test('missing, invalid and disabled credentials/workspaces fail; health remains public', async () => {
+            for (const key of [undefined, 'invalid', `trazia_${'x'.repeat(43)}`])
+                assert.equal((await request(key, 'GET', '/projects')).status, 401)
+            assert.equal((await request(undefined, 'GET', '/health')).status, 200)
+            await execute('UPDATE workspace_credentials SET active=0 WHERE id=?', [a.credential.id])
+            assert.equal((await callA('GET', '/projects')).status, 401)
+            await execute('UPDATE workspace_credentials SET active=1 WHERE id=?', [a.credential.id])
+            await execute('UPDATE workspaces SET active=0 WHERE id=?', [a.workspace.id])
+            assert.equal((await callA('GET', '/projects')).status, 401)
+            await execute('UPDATE workspaces SET active=1 WHERE id=?', [a.workspace.id])
+        })
+        const projectA = { id: randomUUID(), code: 'OUL', name: 'Workspace fixture A' }
+        const projectB = { id: randomUUID(), code: 'OUL', name: 'Workspace fixture B' }
+        const projectKey = randomUUID()
+        let createdA, createdB
+        await t.test(
+            'both workspaces create OUL with the same idempotency key and replay their own result',
+            async () => {
+                createdA = await callA('POST', '/projects', projectA, projectKey)
+                createdB = await callB('POST', '/projects', projectB, projectKey)
+                assert.equal(createdA.status, 201)
+                assert.equal(createdB.status, 201)
+                for (const [call, input, result] of [
+                    [callA, projectA, createdA],
+                    [callB, projectB, createdB],
+                ]) {
+                    const replay = await call('POST', '/projects', input, projectKey)
+                    assert.equal(replay.status, 201)
+                    assert.deepEqual(replay.body, result.body)
+                    assert.equal(
+                        (await call('POST', '/projects', { ...input, name: 'Different' }, projectKey)).status,
+                        409
+                    )
+                    assert.equal((await call('POST', '/projects', { ...input, id: randomUUID() })).status, 409)
+                }
+                const legacyReplay = await callA('POST', '/projects', legacyBody, old.operation)
+                assert.equal(legacyReplay.status, 201)
+                assert.deepEqual(legacyReplay.body, legacyResult)
+            }
+        )
+        const taskA = { id: randomUUID(), project_id: projectA.id, title: 'Fixture task A' }
+        const taskB = { id: randomUUID(), project_id: projectB.id, title: 'Fixture task B' }
+        await t.test(
+            'task creation and project/task list/detail queries stay inside the credential workspace',
+            async () => {
+                for (const [call, task] of [
+                    [callA, taskA],
+                    [callB, taskB],
+                ])
+                    assert.equal((await call('POST', '/tasks', task)).status, 201)
+                for (const [call, ownProject, otherProject, ownTask, otherTask] of [
+                    [callA, projectA, projectB, taskA, taskB],
+                    [callB, projectB, projectA, taskB, taskA],
+                ]) {
+                    const projects = await call('GET', '/projects')
+                    assert.ok(projects.body.data.some(row => row.id === ownProject.id))
+                    assert.ok(!projects.body.data.some(row => row.id === otherProject.id))
+                    const tasks = await call('GET', '/tasks')
+                    assert.ok(tasks.body.data.some(row => row.id === ownTask.id))
+                    assert.ok(!tasks.body.data.some(row => row.id === otherTask.id))
+                    assert.equal((await call('GET', `/projects/${ownProject.id}`)).body.id, ownProject.id)
+                    assert.equal((await call('GET', `/tasks/${ownTask.id}`)).body.id, ownTask.id)
+                    assert.equal((await call('GET', `/projects/${otherProject.id}`)).status, 404)
+                    assert.equal((await call('GET', `/tasks/${otherTask.id}`)).status, 404)
+                    const counts = await snapshot()
+                    assert.equal(
+                        (
+                            await call('PATCH', `/projects/${otherProject.id}`, {
+                                expected_revision: 1,
+                                name: 'Forbidden',
+                            })
+                        ).status,
+                        404
+                    )
+                    assert.equal(
+                        (await call('PATCH', `/tasks/${otherTask.id}`, { expected_revision: 1, title: 'Forbidden' }))
+                            .status,
+                        404
+                    )
+                    assert.deepEqual(await snapshot(), counts, 'rejected writes preserve persisted data')
+                }
+                assert.equal((await request(secondA.credential.key, 'GET', `/projects/${projectA.id}`)).status, 200)
+            }
+        )
+        await t.test('cross-workspace project relations are hidden by API and rejected by MySQL', async () => {
+            assert.equal(
+                (
+                    await callA('POST', '/tasks', {
+                        id: randomUUID(),
+                        project_id: projectB.id,
+                        title: 'Forbidden relation',
+                    })
+                ).status,
+                404
+            )
+            await assert.rejects(
+                execute('INSERT INTO tasks (workspace_id,id,project_id,title) VALUES (?,?,?,?)', [
+                    a.workspace.id,
+                    randomUUID(),
+                    projectB.id,
+                    'Forbidden SQL relation',
+                ]),
+                { code: 'ER_NO_REFERENCED_ROW_2' }
+            )
+            await assert.rejects(
+                execute(
+                    'INSERT INTO execution_messages (workspace_id,execution_id,message_id,relation) VALUES (?,?,?,?)',
+                    [randomUUID(), old.execution, old.message, 'request']
+                ),
+                { code: 'ER_NO_REFERENCED_ROW_2' }
+            )
+        })
+        await t.test('PATCH replay precedes revision checks and never increments a second time', async () => {
+            const patchKey = randomUUID()
+            for (const [call, project, task] of [
+                [callA, projectA, taskA],
+                [callB, projectB, taskB],
+            ]) {
+                for (const [url, body] of [
+                    [
+                        `/projects/${project.id}`,
+                        { expected_revision: 1, name: 'Updated fixture', repository_url: null },
+                    ],
+                    [`/tasks/${task.id}`, { expected_revision: 1, status: 'resolved' }],
+                ]) {
+                    const first = await call('PATCH', url, body, url.includes('/tasks/') ? task.id : patchKey)
+                    assert.equal(first.status, 200)
+                    assert.equal(first.body.revision, 2)
+                    const replay = await call('PATCH', url, body, url.includes('/tasks/') ? task.id : patchKey)
+                    assert.equal(replay.status, 200)
+                    assert.deepEqual(replay.body, first.body)
+                    assert.deepEqual((await call('GET', url)).body, first.body)
+                    assert.equal((await call('PATCH', url, body)).status, 409)
+                }
+            }
+        })
+        await t.test('workspace-bound cursors reject cross-workspace/resource/filter reuse', async () => {
+            for (const resource of ['projects', 'tasks']) {
+                const first = await callA('GET', `/${resource}?limit=1`)
+                assert.equal(first.status, 200)
+                assert.ok(first.body.page.next_cursor)
+                const cursor = encodeURIComponent(first.body.page.next_cursor)
+                assert.equal((await callA('GET', `/${resource}?limit=1&cursor=${cursor}`)).status, 200)
+                assert.equal((await callB('GET', `/${resource}?limit=1&cursor=${cursor}`)).status, 400)
+                assert.equal((await callA('GET', `/${resource}?limit=1&q=changed&cursor=${cursor}`)).status, 400)
+            }
+        })
+        await t.test('body/query/free-header workspace spoofing cannot change authorization', async () => {
+            assert.equal(
+                (await callA('POST', '/projects', { ...projectB, id: randomUUID(), workspace_id: b.workspace.id }))
+                    .status,
+                400
+            )
+            assert.equal(
+                (
+                    await callA('PATCH', `/projects/${projectA.id}`, {
+                        expected_revision: 2,
+                        name: 'Spoof',
+                        workspace_id: b.workspace.id,
+                    })
+                ).status,
+                400
+            )
+            assert.equal((await callA('GET', `/projects?workspace_id=${b.workspace.id}`)).status, 400)
+            assert.equal(
+                (
+                    await request(a.credential.key, 'GET', `/projects/${projectB.id}`, undefined, randomUUID(), {
+                        'X-Workspace-Id': b.workspace.id,
+                    })
+                ).status,
+                404
+            )
+        })
+        await t.test(
+            'families, aliases, counts and interval metrics do not mix identical IDs across workspaces',
+            async () => {
+                const alias = randomUUID()
+                for (const [workspace, jira, count] of [
+                    [a.workspace.id, 'LEGACY-1', 1],
+                    [b.workspace.id, 'LEGACY-2', 2],
+                ]) {
+                    await execute('UPDATE tasks SET jira_key=? WHERE workspace_id=? AND id=?', [
+                        jira,
+                        workspace,
+                        old.task,
+                    ])
+                    await execute(
+                        'INSERT INTO tasks (workspace_id,id,project_id,title,merged_into_task_id) VALUES (?,?,?,?,?)',
+                        [workspace, alias, old.project, 'Alias fixture', old.task]
+                    )
+                    for (let n = 0; n < count; n++)
+                        await execute(
+                            `INSERT INTO messages (workspace_id,id,project_id,session_id,external_message_id,task_id,role,content,occurred_at)
+                    VALUES (?,?,?,?,?,?,'user','Alias fixture message',?)`,
+                            [workspace, randomUUID(), old.project, old.session, `alias-${n}`, alias, stamp]
+                        )
+                }
+                const left = await callA('GET', `/tasks/${alias}`)
+                const right = await callB('GET', `/tasks/${alias}`)
+                assert.equal(left.body.display_ref, 'LEGACY-1')
+                assert.equal(right.body.display_ref, 'LEGACY-2')
+                assert.equal(left.body.user_message_count, 2)
+                assert.equal(right.body.user_message_count, 3)
+                for (const result of [left, right]) {
+                    assert.equal(result.body.session_count, 1)
+                    assert.equal(result.body.metrics.execution_count, 1)
+                    assert.equal(result.body.metrics.accumulated_active_ms, 1000)
+                    assert.equal(result.body.metrics.union_active_ms, 1000)
+                }
+            }
+        )
+        await t.test('concurrent writes and replays in A and B preserve request-local isolation', async () => {
+            const key = randomUUID()
+            const inputs = [
+                [callA, { id: randomUUID(), code: 'CONCURRENT', name: 'Concurrent A fixture' }],
+                [callB, { id: randomUUID(), code: 'CONCURRENT', name: 'Concurrent B fixture' }],
+            ]
+            const results = await Promise.all(
+                inputs.flatMap(([call, body]) => Array.from({ length: 4 }, () => call('POST', '/projects', body, key)))
+            )
+            results.forEach(result => assert.equal(result.status, 201))
+            for (let index = 0; index < results.length; index++)
+                assert.equal(results[index].body.id, inputs[index < 4 ? 0 : 1][1].id)
+            const checks = await Promise.all(
+                Array.from({ length: 12 }, (_, index) =>
+                    index % 2 ? callA('GET', `/projects/${projectB.id}`) : callB('GET', `/projects/${projectA.id}`)
+                )
+            )
+            checks.forEach(result => assert.equal(result.status, 404))
+        })
+        await t.test('rejected boundary inputs preserve all domain values and validation output', async () => {
+            for (const [url, field, message] of [
+                ['/projects?limit=0', 'limit', 'Invalid value'],
+                ['/tasks?limit=1&limit=2', 'limit', 'Expected a single query value'],
+                ['/tasks?cursor=broken', 'cursor', 'Invalid cursor or changed filters'],
+            ]) {
+                const original = await snapshot()
+                const result = await callA('GET', url)
+                assert.equal(result.status, 400)
+                assert.deepEqual(result.body.error, {
+                    code: 'VALIDATION_ERROR',
+                    message: 'Invalid request',
+                    request_id: result.requestId,
+                    details: [{ field, message }],
+                })
+                assert.deepEqual(await snapshot(), original)
+            }
+        })
+        await t.test(
+            'technical logs contain workspace metadata but no key, conversation, body, query or response payload',
+            async () => {
+                const marker = 'do-not-log-conversation-fixture'
+                await callA('POST', '/tasks', {
+                    id: randomUUID(),
+                    project_id: projectA.id,
+                    title: marker,
+                    description: marker,
+                })
+                await callA('GET', `/tasks?q=${marker}`)
+                const output = JSON.stringify(logs)
+                for (const secret of [a.credential.key, b.credential.key, secondA.credential.key, marker])
+                    assert.ok(!output.includes(secret))
+                assert.ok(logs.some(row => row.event === 'request.out' && row.workspace_id === a.workspace.id))
+                assert.ok(logs.every(row => !('body' in row) && !('query' in row) && !('response' in row)))
+            }
+        )
+        await t.test(
+            'local CLI issues another installation credential without creating another workspace',
+            async () => {
+                const { stdout } = await promisify(execFile)(
+                    process.execPath,
+                    [
+                        '-r',
+                        'ts-node/register',
+                        'src/commands/workspaces.ts',
+                        'issue',
+                        '--workspace-id',
+                        a.workspace.id,
+                        '--client-name',
+                        'CLI fixture',
+                    ],
+                    { cwd: path.join(__dirname, '..'), env: process.env }
+                )
+                const issued = JSON.parse(stdout.trim())
+                assert.equal(issued.workspace.id, a.workspace.id)
+                assert.equal((await request(issued.credential.key, 'GET', `/projects/${projectA.id}`)).status, 200)
+                const created = await promisify(execFile)(
+                    process.execPath,
+                    [
+                        '-r',
+                        'ts-node/register',
+                        'src/commands/workspaces.ts',
+                        'create',
+                        '--name',
+                        'CLI personal fixture',
+                        '--client-name',
+                        'CLI laptop fixture',
+                    ],
+                    { cwd: path.join(__dirname, '..'), env: process.env }
+                )
+                const person = JSON.parse(created.stdout.trim())
+                assert.notEqual(person.workspace.id, a.workspace.id)
+                assert.notEqual(person.workspace.id, b.workspace.id)
+                const projects = await request(person.credential.key, 'GET', '/projects')
+                assert.equal(projects.status, 200)
+                assert.deepEqual(projects.body.data, [], 'new workspaces never copy fixed-UUID legacy seed projects')
+            }
+        )
+        await t.test('concurrent PATCH replays increment each workspace exactly once', async () => {
+            const id = randomUUID()
+            const createKey = randomUUID()
+            const patchKey = randomUUID()
+            for (const call of [callA, callB]) {
+                const result = await call(
+                    'POST',
+                    '/projects',
+                    { id, code: 'OWNPATCH', name: 'Concurrent replay fixture' },
+                    createKey
+                )
+                assert.equal(result.status, 201)
+            }
+            const results = await Promise.all(
+                [callA, callB].flatMap(call =>
+                    Array.from({ length: 3 }, () =>
+                        call(
+                            'PATCH',
+                            `/projects/${id}`,
+                            {
+                                expected_revision: 1,
+                                name: 'Patched exactly once',
+                            },
+                            patchKey
+                        )
+                    )
+                )
+            )
+            for (const result of results) {
+                assert.equal(result.status, 200)
+                assert.equal(result.body.revision, 2)
+            }
+            for (const call of [callA, callB]) assert.equal((await call('GET', `/projects/${id}`)).body.revision, 2)
+        })
+        await t.test('records remain accessible after restarting the API process', async () => {
+            await new Promise(resolve => server.close(resolve))
+            server = undefined
+            const script = `const App=require('./src/app').default;const db=require('./src/db/database').default;new App(0).Listen().then(server=>{console.log('READY:'+server.address().port);process.on('SIGTERM',()=>server.close(async()=>{await(await db()).end();process.exit(0)}))})`
+            child = spawn(process.execPath, ['-r', 'ts-node/register', '-e', script], {
+                cwd: path.join(__dirname, '..'),
+                env: process.env,
+                stdio: ['ignore', 'pipe', 'pipe'],
+            })
+            const port = await new Promise((resolve, reject) => {
+                let output = ''
+                const timer = setTimeout(() => reject(new Error('API restart timed out')), 15000)
+                child.on('error', error => {
+                    clearTimeout(timer)
+                    reject(error)
+                })
+                child.on('exit', code => {
+                    clearTimeout(timer)
+                    reject(new Error(`Restarted API exited early (${code})`))
+                })
+                child.stdout.on('data', chunk => {
+                    output += chunk.toString()
+                    const ready = /READY:(\d+)/.exec(output)
+                    if (ready) {
+                        clearTimeout(timer)
+                        resolve(Number(ready[1]))
+                    }
+                })
+            })
+            base = `http://127.0.0.1:${port}`
+            assert.equal((await callA('GET', `/projects/${projectA.id}`)).body.id, projectA.id)
+            assert.equal((await callB('GET', `/tasks/${taskB.id}`)).body.id, taskB.id)
+            assert.equal((await callA('GET', `/projects/${old.project}`)).body.name, 'Legacy fixture project')
+            const exit = new Promise(resolve => child.once('exit', resolve))
+            child.kill('SIGTERM')
+            await exit
+            child = undefined
+        })
     } finally {
         console.info = originalInfo
         if (child) child.kill('SIGTERM')

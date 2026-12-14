@@ -1,8 +1,9 @@
 import express, { Application } from 'express'
 
-import { errorHandler, ApiError } from './utils/errors'
+import { errorHandler, ApiError, asyncRoute } from './utils/errors'
 import { properties } from './config'
-import { requestLogger, requestBodyLogger } from './utils/logger'
+import { requestLogger } from './utils/logger'
+import { authenticateWorkspace } from './utils/workspace-auth'
 
 import projectsRoutes from './routes/projects.routes'
 import defaultRoutes from './routes/default.routes'
@@ -25,8 +26,14 @@ class App {
 
     MiddleWares() {
         this.App.use(requestLogger)
+        this.App.use(
+            ['/projects', '/tasks'],
+            asyncRoute(async (req, res, next) => {
+                await authenticateWorkspace(req, res)
+                next()
+            })
+        )
         this.App.use(express.json({ limit: '2mb' }))
-        this.App.use(requestBodyLogger)
     }
 
     Routes() {

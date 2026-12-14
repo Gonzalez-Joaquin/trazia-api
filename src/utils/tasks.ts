@@ -3,10 +3,12 @@ import { TaskDTO, TimeMetricsDTO } from '../models/api'
 import { ApiError } from './errors'
 
 export const taskSelect = `SELECT t.*, p.code, canonical.jira_key AS canonical_jira_key
-    FROM tasks t JOIN projects p ON p.id = t.project_id
-    LEFT JOIN tasks canonical ON canonical.id = t.merged_into_task_id`
+    FROM tasks t JOIN projects p ON p.workspace_id = t.workspace_id AND p.id = t.project_id
+    LEFT JOIN tasks canonical ON canonical.workspace_id = t.workspace_id
+        AND canonical.project_id = t.project_id AND canonical.id = t.merged_into_task_id`
 
-const family = 'WITH family AS (SELECT id FROM tasks WHERE id = ? OR merged_into_task_id = ?)'
+const family = `WITH family AS (SELECT workspace_id, id FROM tasks
+    WHERE workspace_id = ? AND (id = ? OR merged_into_task_id = ?))`
 const terminal = ['completed', 'failed', 'cancelled', 'interrupted']
 
 const metricsDTO = (rows: RowDataPacket[]): TimeMetricsDTO => {
@@ -50,31 +52,39 @@ const metricsDTO = (rows: RowDataPacket[]): TimeMetricsDTO => {
     return metrics
 }
 
-export const taskDTO = async (connection: Pool | PoolConnection, row: RowDataPacket): Promise<TaskDTO> => {
+export const taskDTO = async (
+    connection: Pool | PoolConnection,
+    workspaceId: string,
+    row: RowDataPacket
+): Promise<TaskDTO> => {
     const canonicalId = row.merged_into_task_id ?? row.id
     const [counts] = await connection.execute<RowDataPacket[]>(
         `${family}
-         SELECT (SELECT COUNT(*) FROM messages WHERE task_id IN (SELECT id FROM family) AND role = 'user') AS messages,
+         SELECT (SELECT COUNT(*) FROM messages
+            WHERE (workspace_id, task_id) IN (SELECT workspace_id, id FROM family) AND role = 'user') AS messages,
             COUNT(DISTINCT related.session_id) AS sessions, MAX(related.time) AS last_activity
          FROM (
-            SELECT id AS session_id, opened_at AS time FROM sessions WHERE default_task_id IN (SELECT id FROM family)
-            UNION ALL SELECT session_id, occurred_at FROM messages WHERE task_id IN (SELECT id FROM family)
+            SELECT id AS session_id, opened_at AS time FROM sessions
+                WHERE (workspace_id, default_task_id) IN (SELECT workspace_id, id FROM family)
+            UNION ALL SELECT session_id, occurred_at FROM messages
+                WHERE (workspace_id, task_id) IN (SELECT workspace_id, id FROM family)
             UNION ALL SELECT session_id, GREATEST(started_at, COALESCE(finished_at, started_at))
-                FROM executions WHERE task_id IN (SELECT id FROM family)
+                FROM executions WHERE (workspace_id, task_id) IN (SELECT workspace_id, id FROM family)
             UNION ALL SELECT e.session_id, COALESCE(i.ended_at, i.started_at)
-                FROM execution_intervals i JOIN executions e ON e.id = i.execution_id
-                WHERE e.task_id IN (SELECT id FROM family)
-            UNION ALL SELECT session_id, occurred_at FROM activities WHERE task_id IN (SELECT id FROM family)
+                FROM execution_intervals i JOIN executions e ON e.workspace_id = i.workspace_id AND e.id = i.execution_id
+                WHERE (e.workspace_id, e.task_id) IN (SELECT workspace_id, id FROM family)
+            UNION ALL SELECT session_id, occurred_at FROM activities
+                WHERE (workspace_id, task_id) IN (SELECT workspace_id, id FROM family)
          ) related`,
-        [canonicalId, canonicalId]
+        [workspaceId, canonicalId, canonicalId]
     )
     const [intervals] = await connection.execute<RowDataPacket[]>(
         `${family}
          SELECT e.id AS execution_id, e.status, e.timing_status, e.finished_at,
             i.kind, i.started_at, i.ended_at
-         FROM executions e LEFT JOIN execution_intervals i ON i.execution_id = e.id
-         WHERE e.parent_execution_id IS NULL AND e.task_id IN (SELECT id FROM family)`,
-        [canonicalId, canonicalId]
+         FROM executions e LEFT JOIN execution_intervals i ON i.workspace_id = e.workspace_id AND i.execution_id = e.id
+         WHERE e.parent_execution_id IS NULL AND (e.workspace_id, e.task_id) IN (SELECT workspace_id, id FROM family)`,
+        [workspaceId, canonicalId, canonicalId]
     )
     return {
         id: row.id,
@@ -99,8 +109,15 @@ export const taskDTO = async (connection: Pool | PoolConnection, row: RowDataPac
     }
 }
 
-export const findTask = async (connection: Pool | PoolConnection, id: string): Promise<TaskDTO> => {
-    const [rows] = await connection.execute<RowDataPacket[]>(`${taskSelect} WHERE t.id = ?`, [id])
+export const findTask = async (
+    connection: Pool | PoolConnection,
+    workspaceId: string,
+    id: string
+): Promise<TaskDTO> => {
+    const [rows] = await connection.execute<RowDataPacket[]>(`${taskSelect} WHERE t.workspace_id = ? AND t.id = ?`, [
+        workspaceId,
+        id,
+    ])
     if (!rows.length) throw new ApiError(404, 'NOT_FOUND', 'Task not found')
-    return taskDTO(connection, rows[0])
+    return taskDTO(connection, workspaceId, rows[0])
 }

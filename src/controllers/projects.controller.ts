@@ -19,10 +19,15 @@ const projectDTO = (row: RowDataPacket): ProjectDTO => ({
     updated_at: row.updated_at.toISOString(),
 })
 
-const findProject = async (connection: Pool | PoolConnection, id: string, lock = false): Promise<ProjectDTO> => {
+const findProject = async (
+    connection: Pool | PoolConnection,
+    workspaceId: string,
+    id: string,
+    lock = false
+): Promise<ProjectDTO> => {
     const [rows] = await connection.execute<RowDataPacket[]>(
-        `SELECT * FROM projects WHERE id = ?${lock ? ' FOR UPDATE' : ''}`,
-        [id]
+        `SELECT * FROM projects WHERE workspace_id = ? AND id = ?${lock ? ' FOR UPDATE' : ''}`,
+        [workspaceId, id]
     )
     if (!rows.length) throw new ApiError(404, 'NOT_FOUND', 'Project not found')
     return projectDTO(rows[0])
@@ -30,9 +35,10 @@ const findProject = async (connection: Pool | PoolConnection, id: string, lock =
 
 const getAll = async (req: Request, res: Response) => {
     const query = validateList(req, 'projects')
-    const cursor = cursorWhere('projects', query, 'p')
-    const clauses = ['1 = 1']
-    const values: unknown[] = []
+    const workspaceId = res.locals.workspace.id
+    const cursor = cursorWhere('projects', query, 'p', workspaceId)
+    const clauses = ['p.workspace_id = ?']
+    const values: unknown[] = [workspaceId]
     if (query.active !== undefined) {
         clauses.push('p.active = ?')
         values.push(query.active)
@@ -47,17 +53,18 @@ const getAll = async (req: Request, res: Response) => {
              ORDER BY p.created_at DESC, p.id DESC LIMIT ?`,
         [...values, ...cursor.values, query.limit + 1]
     )
-    return res.json(page(rows.map(projectDTO), 'projects', query))
+    return res.json(page(rows.map(projectDTO), 'projects', query, workspaceId))
 }
 
 const create = async (req: Request, res: Response) => {
     const body = validateBody<CreateProjectRequest>(req, 'projects')
-    const result = await mutate(req, '/api/v1/projects', async connection => {
+    const workspaceId = res.locals.workspace.id
+    const result = await mutate(req, workspaceId, '/api/v1/projects', async connection => {
         await connection.execute(
-            'INSERT INTO projects (id, code, name, repository_url, default_branch) VALUES (?, ?, ?, ?, ?)',
-            [body.id, body.code, body.name, body.repository_url ?? null, body.default_branch ?? null]
+            'INSERT INTO projects (workspace_id, id, code, name, repository_url, default_branch) VALUES (?, ?, ?, ?, ?, ?)',
+            [workspaceId, body.id, body.code, body.name, body.repository_url ?? null, body.default_branch ?? null]
         )
-        return { status: 201, body: await findProject(connection, body.id) }
+        return { status: 201, body: await findProject(connection, workspaceId, body.id) }
     })
     return res.status(result.status)
         .json(result.body)
@@ -66,28 +73,32 @@ const create = async (req: Request, res: Response) => {
 const getEntry = async (req: Request, res: Response) => {
     const id = validateId(req.params.project_id, 'project_id')
     const connection = await getConnection()
-    const project = await findProject(connection, id)
+    const workspaceId = res.locals.workspace.id
+    const project = await findProject(connection, workspaceId, id)
     return res.json(project)
 }
 
 const updateEntry = async (req: Request, res: Response) => {
     const id = validateId(req.params.project_id, 'project_id')
     const body = validateBody<UpdateProjectRequest>(req, 'projects', true)
-    const result = await mutate(req, `/api/v1/projects/${id}`, async connection => {
-        const project = await findProject(connection, id, true)
+    const workspaceId = res.locals.workspace.id
+    const result = await mutate(req, workspaceId, `/api/v1/projects/${id}`, async connection => {
+        const project = await findProject(connection, workspaceId, id, true)
         checkRevision(project.revision, body.expected_revision)
         await connection.execute(
             `UPDATE projects SET name = ?, repository_url = ?, default_branch = ?, active = ?,
-                revision = revision + 1, updated_at = GREATEST(updated_at, UTC_TIMESTAMP(3)) WHERE id = ?`,
+                revision = revision + 1, updated_at = GREATEST(updated_at, UTC_TIMESTAMP(3))
+             WHERE workspace_id = ? AND id = ?`,
             [
                 body.name ?? project.name,
                 body.repository_url === undefined ? project.repository_url : body.repository_url,
                 body.default_branch === undefined ? project.default_branch : body.default_branch,
                 body.active ?? project.active,
+                workspaceId,
                 id,
             ]
         )
-        return { status: 200, body: await findProject(connection, id) }
+        return { status: 200, body: await findProject(connection, workspaceId, id) }
     })
     return res.status(result.status)
         .json(result.body)
